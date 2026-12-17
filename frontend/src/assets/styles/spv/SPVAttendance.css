@@ -1,0 +1,493 @@
+
+.spv-attendance {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  color: var(--text-primary);
+  background: transparent;
+}
+
+.spv-attendance-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.spv-attendance-heading h1 {
+  font-size: var(--gym-font-stat);
+  font-weight: 700;
+  margin: 0 0 8px;
+}
+
+.spv-attendance-heading p,
+.spv-attendance-panel-heading p {
+  color: var(--text-secondary);
+  font-size: var(--gym-font-body);
+  margin: 0;
+}
+
+.spv-attendance-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-body);
+}
+
+.spv-attendance-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--success-color);
+}
+
+.spv-attendance-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.spv-attendance-card,
+.spv-attendance-panel {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--gym-radius-md);
+  color: var(--text-primary);
+  box-shadow: var(--gym-shadow-soft);
+}
+
+.spv-attendance-card {
+  padding: 20px;
+}
+
+.spv-attendance-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-body);
+}
+
+.spv-attendance-icon {
+  font-size: var(--gym-font-subheading);
+}
+
+.spv-attendance-card h2 {
+  font-size: var(--gym-font-stat);
+  margin: 18px 0 5px;
+  font-weight: 700;
+}
+
+.spv-attendance-card p {
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+  margin: 0;
+}
+
+.spv-attendance-panel {
+  overflow: hidden;
+}
+
+.spv-attendance-panel-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 22px 24px;
+}
+
+.spv-attendance-panel-heading h2 {
+  font-size: var(--gym-font-section);
+  margin: 0 0 6px;
+}
+
+.spv-attendance-total {
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+  white-space: nowrap;
+}
+
+.spv-attendance-toolbar {
+  padding: 0 20px 18px;
+}
+
+.spv-attendance-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 14px;
+  padding: 0 24px 24px;
+}
+
+.spv-attendance-form label {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-label);
+  font-weight: 600;
+}
+
+.spv-attendance-form select {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--gym-radius-sm);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.spv-attendance-form button,
+.spv-attendance-note-actions button,
+.spv-attendance-edit-note {
+  min-height: 40px;
+  padding: 8px 13px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--gym-radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--gym-font-button);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.spv-attendance-form button {
+  border-color: transparent;
+  background: var(--accent-fill);
+  color: var(--accent-text);
+}
+
+.spv-attendance-form button:disabled,
+.spv-attendance-note-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.spv-attendance-empty-state {
+  padding: 0 24px 22px;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-body);
+}
+
+.spv-attendance-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 400px;
+  padding: 0 13px;
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  background: var(--bg-input);
+  color: var(--text-secondary);
+}
+
+.spv-attendance-search span {
+  font-size: var(--gym-font-stat);
+}
+
+.spv-attendance-search input {
+  width: 100%;
+  padding: 11px 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--gym-font-body);
+}
+
+.spv-attendance-search input::placeholder {
+  color: var(--text-secondary);
+}
+
+.spv-attendance-table-wrapper {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.spv-attendance-records {
+  padding: 16px;
+}
+
+.spv-attendance-records .spv-attendance-row-actions {
+  min-width: 0;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.spv-attendance-records .spv-attendance-operation {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.spv-attendance-records .spv-attendance-operation button {
+  min-height: 40px;
+}
+
+.spv-attendance-records .spv-attendance-legacy-note {
+  flex: 1 0 100%;
+}
+
+.spv-attendance-records .spv-attendance-event-head {
+  max-width: none;
+}
+
+.spv-attendance-records .spv-attendance-event-head code {
+  overflow-wrap: anywhere;
+}
+
+.spv-attendance-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.spv-attendance-table th,
+.spv-attendance-table td {
+  padding: 15px 22px;
+  border-top: 1px solid var(--border-color);
+  white-space: nowrap;
+  font-size: var(--gym-font-body);
+}
+
+.spv-attendance-table th {
+  color: var(--text-secondary);
+  font-weight: 600;
+  background: var(--bg-elevated);
+}
+
+.spv-attendance-table td {
+  color: var(--text-primary);
+}
+
+.spv-attendance-table td.spv-attendance-note {
+  min-width: 190px;
+  max-width: 280px;
+  white-space: normal;
+}
+
+.spv-attendance-note textarea {
+  width: 100%;
+  min-height: 72px;
+  padding: 8px 10px;
+  resize: vertical;
+  border: 1px solid var(--border-color);
+  border-radius: var(--gym-radius-sm);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.spv-attendance-note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.spv-attendance-table tbody tr:hover {
+  background: var(--bg-hover);
+}
+
+.spv-attendance-table td strong {
+  font-weight: 600;
+}
+
+.spv-attendance-staff {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.spv-attendance-status {
+  display: inline-flex;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+  font-weight: 600;
+}
+
+.spv-attendance-status-present {
+  color: var(--success-color);
+}
+
+.spv-attendance-status-late {
+  color: var(--warning-color);
+}
+
+.spv-attendance-status-absent,
+.spv-attendance-status-excused {
+  color: var(--text-secondary);
+}
+
+.spv-attendance-event-head {
+  max-width: 190px;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+
+.spv-attendance-event-head code {
+  font-size: var(--gym-font-caption);
+}
+
+.spv-attendance-row-actions,
+.spv-attendance-operation,
+.spv-attendance-correction-form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.spv-attendance-row-actions {
+  min-width: 190px;
+}
+
+.spv-attendance-operation label,
+.spv-attendance-correction-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+  font-weight: 600;
+}
+
+.spv-attendance-operation select,
+.spv-attendance-correction-form select,
+.spv-attendance-correction-form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 9px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--gym-radius-sm);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.spv-attendance-correction-form textarea {
+  min-height: 110px;
+  resize: vertical;
+}
+
+.spv-attendance-error {
+  margin: 0;
+  color: var(--status-danger-text);
+  font-size: var(--gym-font-body);
+}
+
+.spv-attendance-operation button,
+.spv-attendance-correction-form button {
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--gym-radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--gym-font-caption);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.spv-attendance-operation button:disabled,
+.spv-attendance-correction-form button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.spv-attendance-correction-form {
+  padding: 10px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--gym-radius-sm);
+  background: var(--bg-hover);
+}
+
+.spv-attendance-legacy-note {
+  max-width: 240px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+  white-space: normal;
+}
+
+.spv-attendance-avatar {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 29px;
+  height: 29px;
+  border-radius: 50%;
+  background: var(--bg-hover);
+  color: var(--accent-ink);
+  font-size: var(--gym-font-caption);
+  font-weight: 700;
+}
+
+.spv-attendance-empty {
+  padding: 35px 20px !important;
+  text-align: center;
+  color: var(--text-secondary) !important;
+}
+
+@media (max-width: 900px) {
+  .spv-attendance-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .spv-attendance-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .spv-attendance-heading h1 {
+    font-size: var(--gym-font-stat);
+  }
+
+  .spv-attendance-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .spv-attendance-panel-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .spv-attendance-table th,
+  .spv-attendance-table td {
+    padding: 13px 14px;
+  }
+
+  .spv-attendance-form {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .spv-attendance-form button,
+  .spv-attendance-note-actions button,
+  .spv-attendance-edit-note,
+  .spv-attendance-operation button,
+  .spv-attendance-correction-form button {
+    min-height: 44px;
+  }
+}

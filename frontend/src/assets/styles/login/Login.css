@@ -1,0 +1,437 @@
+/* Dark Mode */
+.login-page.dark-mode {
+  --login-bg: var(--bg-primary);
+  --login-card: var(--bg-card);
+  --login-input: var(--bg-input);
+  --login-text: var(--text-primary);
+  --login-secondary: var(--text-secondary);
+  --login-border: var(--border-color);
+  --login-accent: var(--accent-color);
+  --login-accent-text: var(--accent-text);
+}
+
+/* Light Mode */
+.login-page.light-mode {
+  --login-bg: var(--bg-primary);
+  --login-card: var(--bg-card);
+  --login-input: var(--bg-input);
+  --login-text: var(--text-primary);
+  --login-secondary: var(--text-secondary);
+  --login-border: var(--border-color);
+  --login-accent: var(--accent-color);
+  --login-accent-text: var(--accent-text);
+}
+
+/* Login page */
+.login-page {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(
+      ellipse at 20% 10%,
+      color-mix(in srgb, var(--gym-lime) 9%, transparent),
+      transparent 55%
+    ),
+    var(--login-bg);
+  color: var(--login-text);
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+/* Theme button */
+.login-theme-toggle {
+  position: absolute;
+  top: 16px;
+  right: 20px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.login-theme-toggle .theme-toggle,
+.login-theme-toggle .language-switcher__trigger {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  flex: 0 0 44px;
+  background: var(--login-card);
+  color: var(--login-text);
+}
+
+.login-theme-toggle .language-switcher__trigger {
+  border-color: var(--login-border);
+}
+
+/* Login card */
+.login-card {
+  width: 100%;
+  max-width: 460px;
+  background: var(--login-card);
+  border: 1px solid var(--login-border);
+  border-radius: var(--gym-radius-lg);
+  overflow: hidden;
+  box-shadow: var(--gym-shadow-card);
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.login-header {
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--login-border);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.login-content {
+  padding: 28px 24px;
+}
+
+/* Welcome */
+.login-welcome {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 24px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--login-border);
+}
+
+.login-logo {
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
+.login-welcome h1 {
+  font-size: 21px;
+  line-height: 1.3;
+  margin: 0 0 7px;
+}
+
+.login-welcome p {
+  font-size: 13px;
+  color: var(--login-secondary);
+  line-height: 1.55;
+  margin: 0;
+}
+
+/* Form */
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.form-group label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.form-group input,
+.form-group select {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--login-border);
+  border-radius: var(--gym-radius-sm);
+  outline: none;
+  background: var(--login-input);
+  color: var(--login-text);
+  font-size: 14px;
+}
+
+.form-group input:focus,
+.form-group select:focus {
+  border-color: var(--login-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--login-accent) 18%, transparent);
+}
+
+.form-group input:focus-visible,
+.form-group select:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--login-accent) 48%, transparent);
+  outline-offset: 1px;
+}
+
+.form-group input::placeholder {
+  color: var(--login-secondary);
+}
+
+/* Password */
+.password-wrapper {
+  position: relative;
+}
+
+.password-wrapper input {
+  padding-right: 90px;
+}
+
+.toggle-password {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  color: var(--login-secondary);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.toggle-password:focus-visible {
+  outline: 2px solid var(--login-accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+/* Login button */
+.login-button {
+  width: 100%;
+  height: 44px;
+  margin-top: 8px;
+  border: none;
+  border-radius: var(--gym-radius-sm);
+  background: var(--accent-fill);
+  color: var(--login-accent-text);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 160ms ease, transform 160ms ease;
+}
+
+.login-button:hover {
+  background: var(--accent-hover);
+}
+
+.login-button:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent-color) 45%, transparent);
+  outline-offset: 3px;
+}
+
+.login-button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.login-demo-section {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.login-demo-label {
+  margin: 0;
+  color: var(--login-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.login-demo-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.login-demo-button {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--login-border);
+  border-radius: var(--gym-radius-sm);
+  background: var(--login-card);
+  color: var(--login-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.login-demo-button:hover:not(:disabled) {
+  border-color: var(--login-accent);
+}
+
+.login-demo-role {
+  color: var(--login-accent);
+  font-size: 13px;
+}
+
+.login-demo-credential {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.login-demo-credential-label {
+  color: var(--login-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.login-demo-credential-value {
+  overflow-wrap: anywhere;
+  color: inherit;
+  font-family: monospace;
+  font-size: 12px;
+  user-select: text;
+}
+
+.login-demo-button:focus-visible {
+  outline: 2px solid var(--login-accent);
+  outline-offset: 3px;
+}
+
+.login-button:disabled,
+.toggle-password:disabled,
+.login-demo-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+/* Responsive */
+@media (max-width: 480px) {
+  .login-page {
+    padding: 16px;
+  }
+
+  .login-content {
+    padding: 20px 16px;
+  }
+
+  .login-welcome h1 {
+    font-size: 17px;
+  }
+}
+
+.login-error {
+  padding: 10px 12px;
+  border: 1px solid var(--status-danger-border);
+  border-radius: var(--gym-radius-sm);
+  background: var(--status-danger-bg);
+  color: var(--status-danger-text);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0 0 14px;
+}
+
+.login-status {
+  padding: 10px 12px;
+  border: 1px solid var(--status-success-border);
+  border-radius: var(--gym-radius-sm);
+  background: var(--status-success-bg);
+  color: var(--status-success-text);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0 0 14px;
+}
+
+.login-verification-notice {
+  display: grid;
+  gap: 12px;
+}
+
+.login-resend-button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--login-accent);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.login-register-link {
+  margin-top: 16px;
+  color: var(--login-secondary);
+  font-size: 13px;
+  text-align: center;
+}
+
+.login-register-link button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--login-accent);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.login-register-link button:hover {
+  text-decoration: underline;
+}
+
+.login-register-link button:focus-visible {
+  outline: 2px solid var(--login-accent);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.login-register-link button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.login-field-hint {
+  color: var(--login-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+@media (max-width: 480px) {
+  .login-page {
+    align-items: flex-start;
+    padding: 72px 16px 24px;
+  }
+
+  .login-theme-toggle {
+    top: 14px;
+    right: 16px;
+  }
+
+  .login-card {
+    max-width: 420px;
+  }
+
+  .login-header {
+    padding: 16px 18px;
+  }
+
+  .login-content {
+    padding: 22px 18px;
+  }
+
+  .login-theme-toggle .theme-toggle,
+  .login-theme-toggle .language-switcher__trigger {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .login-demo-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .login-demo-button {
+    min-height: 44px;
+  }
+
+  .form-group input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .toggle-password {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .login-button {
+    min-height: 48px;
+  }
+}

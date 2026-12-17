@@ -1,0 +1,193 @@
+.schedule-master-panel {
+  margin-bottom: var(--gym-space-6);
+  padding: var(--gym-space-6);
+  border: 1px solid var(--border-color);
+  border-radius: var(--gym-radius-md);
+  background: var(--bg-card);
+  box-shadow: var(--gym-shadow-card);
+}
+
+.schedule-master-heading h2 {
+  margin: 0 0 var(--gym-space-2);
+  font-size: var(--gym-font-section);
+}
+
+.schedule-master-heading p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-body);
+}
+
+.schedule-manager-tabs,
+.schedule-master-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gym-space-2);
+}
+
+.schedule-manager-tabs {
+  margin: 0 0 var(--gym-space-5);
+}
+
+.schedule-master-tabs {
+  margin: var(--gym-space-5) 0;
+  padding-bottom: var(--gym-space-3);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.schedule-manager-tabs button,
+.schedule-master-tabs button,
+.schedule-master-form-controls > button:not(.schedule-primary-button),
+.schedule-master-actions button {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--gym-radius-sm);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--gym-font-body);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.schedule-manager-tabs button.active,
+.schedule-master-tabs button.active {
+  border-color: var(--accent-color);
+  background: var(--bg-hover);
+  color: var(--accent-color);
+}
+
+.schedule-master-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gym-space-2);
+  margin-bottom: var(--gym-space-5);
+}
+
+.schedule-master-form > label {
+  color: var(--text-secondary);
+  font-size: var(--gym-font-body);
+  font-weight: 600;
+}
+
+.schedule-master-form-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gym-space-2);
+}
+
+.schedule-master-form-controls input {
+  box-sizing: border-box;
+  min-width: min(260px, 100%);
+  min-height: 44px;
+  flex: 1 1 260px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--gym-radius-sm);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.schedule-master-form-controls > label {
+  display: flex;
+  min-width: 180px;
+  flex: 0 1 220px;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--gym-space-1);
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+  font-weight: 600;
+}
+
+.schedule-master-form-controls select {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--gym-radius-sm);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.schedule-master-form-controls input:focus {
+  border-color: var(--accent-color);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-color) 18%, transparent);
+}
+
+.schedule-master-form-controls .schedule-primary-button {
+  min-height: 44px;
+}
+
+.schedule-master-form-controls button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.schedule-master-table-wrapper {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border-color);
+  border-radius: var(--gym-radius-sm);
+}
+
+.schedule-master-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.schedule-master-table th,
+.schedule-master-table td {
+  padding: 12px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.schedule-master-table th {
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+}
+
+.schedule-master-table td {
+  color: var(--text-primary);
+  font-size: var(--gym-font-body);
+}
+
+.schedule-master-actions {
+  display: flex;
+  gap: var(--gym-space-2);
+  white-space: nowrap;
+}
+
+.schedule-master-actions .schedule-danger-button {
+  color: var(--status-danger-text);
+}
+
+@media (max-width: 600px) {
+  .schedule-master-panel {
+    padding: var(--gym-space-4);
+  }
+
+  .schedule-master-form-controls {
+    flex-direction: column;
+  }
+
+  .schedule-master-form-controls input {
+    min-width: 0;
+    width: 100%;
+    flex: auto;
+  }
+
+  .schedule-master-form-controls > label {
+    min-width: 0;
+  }
+
+  .schedule-master-form-controls button {
+    width: 100%;
+  }
+}

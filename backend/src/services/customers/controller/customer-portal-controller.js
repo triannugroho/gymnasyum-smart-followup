@@ -1,0 +1,84 @@
+import response from '../../../utils/response.js';
+import CustomerPortalService, {
+  CustomerPortalError,
+} from '../services/customer-portal-service.js';
+
+const handle = (action, message, dataKey) => async (req, res, next) => {
+  try {
+    const data = await action(req);
+    return response.success(
+      res,
+      message,
+      dataKey ? { [dataKey]: data } : data,
+    );
+  } catch (error) {
+    if (error instanceof CustomerPortalError) {
+      return response.error(res, error.message, error.statusCode);
+    }
+    return next(error);
+  }
+};
+
+const issuePortalLinkCode = handle(
+  (req) => CustomerPortalService.issueLinkCode({
+    customerId: req.validated.id,
+    issuer: req.user,
+  }),
+  'Kode linking berhasil diterbitkan.',
+  'link',
+);
+
+const claimPortalLinkCode = handle(
+  (req) => CustomerPortalService.claimLinkCode({
+    code: req.validated.code,
+    claimant: req.user,
+  }),
+  'Akun customer berhasil terhubung.',
+);
+
+const getPortalProfile = handle(
+  (req) => CustomerPortalService.getProfile(req.user.id),
+  'Customer profile retrieved successfully.',
+  'customer',
+);
+
+const getPortalMemberships = handle(
+  (req) => CustomerPortalService.getMemberships(req.user.id),
+  'Customer memberships retrieved successfully.',
+  'memberships',
+);
+
+const getPortalDashboard = handle(
+  (req) => CustomerPortalService.getDashboard(req.user.id),
+  'Customer dashboard retrieved successfully.',
+  'dashboard',
+);
+
+const getPortalSchedules = handle(
+  (req) => CustomerPortalService.getSchedules(req.user.id),
+  'Customer schedules retrieved successfully.',
+  'schedules',
+);
+
+const getPortalAttendance = handle(
+  (req) => CustomerPortalService.getAttendance(req.user.id),
+  'Customer attendance retrieved successfully.',
+  'attendance',
+);
+
+const getPortalReminders = handle(
+  (req) => CustomerPortalService.getReminders(req.user.id),
+  'Customer reminders retrieved successfully.',
+  'reminders',
+);
+
+export {
+  issuePortalLinkCode,
+  claimPortalLinkCode,
+  getPortalProfile,
+  getPortalMemberships,
+  getPortalDashboard,
+  getPortalSchedules,
+  getPortalAttendance,
+  getPortalReminders,
+};

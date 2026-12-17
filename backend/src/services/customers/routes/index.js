@@ -1,0 +1,102 @@
+import { Router } from 'express';
+
+import authentication from '../../../middleware/authentication.js';
+import authorization from '../../../middleware/authorization.js';
+import requireAssignedLocation from '../../../middleware/location-authorization.js';
+
+import {
+  getCustomers,
+  getCustomerById,
+  createCustomer,
+  updateCustomer,
+  deactivateCustomer,
+} from '../controller/customer-controller.js';
+import {
+  issuePortalLinkCode,
+  getPortalProfile,
+  getPortalMemberships,
+  getPortalDashboard,
+  getPortalSchedules,
+  getPortalAttendance,
+  getPortalReminders,
+} from '../controller/customer-portal-controller.js';
+
+import {
+  createCustomerSchema,
+  updateCustomerSchema,
+  customerIdSchema,
+  listCustomerSchema,
+} from '../validator/schema.js';
+
+const router = Router();
+
+const validate = (schema, source = 'body') => (req, res, next) => {
+  const { error, value } = schema.validate(req[source]);
+
+  if (error) {
+    return res.status(400).json({
+      status: 'error',
+      message: error.details[0].message,
+    });
+  }
+
+  req.validated = value;
+  next();
+};
+
+const validateId = validate(customerIdSchema, 'params');
+
+router.post(
+  '/:id/portal-link-code',
+  authentication,
+  authorization('spv'),
+  requireAssignedLocation,
+  validateId,
+  issuePortalLinkCode,
+);
+router.get(
+  '/me',
+  authentication,
+  authorization('customer'),
+  getPortalProfile,
+);
+router.get(
+  '/me/memberships',
+  authentication,
+  authorization('customer'),
+  getPortalMemberships,
+);
+router.get(
+  '/me/dashboard',
+  authentication,
+  authorization('customer'),
+  getPortalDashboard,
+);
+router.get(
+  '/me/schedules',
+  authentication,
+  authorization('customer'),
+  getPortalSchedules,
+);
+router.get(
+  '/me/attendance',
+  authentication,
+  authorization('customer'),
+  getPortalAttendance,
+);
+router.get(
+  '/me/reminders',
+  authentication,
+  authorization('customer'),
+  getPortalReminders,
+);
+
+router.use(authentication, authorization('spv'), requireAssignedLocation);
+
+router.get('/', validate(listCustomerSchema, 'query'), getCustomers);
+router.get('/:id', validateId, getCustomerById);
+router.post('/', validate(createCustomerSchema), createCustomer);
+router.put('/:id', validateId, validate(updateCustomerSchema), updateCustomer);
+router.patch('/:id/deactivate', validateId, deactivateCustomer);
+
+export default router;

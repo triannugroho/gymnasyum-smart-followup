@@ -1,0 +1,634 @@
+.schedule-manager {
+  width: 100%;
+  min-width: 0;
+  color: var(--text-primary);
+}
+
+.schedule-page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--gym-space-4);
+  margin-bottom: var(--gym-space-6);
+}
+
+.schedule-page-header h1 {
+  margin: 0 0 var(--gym-space-2);
+  font-size: var(--gym-font-page-title);
+  letter-spacing: -0.02em;
+}
+
+.schedule-page-header p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-body);
+  line-height: 1.6;
+}
+
+.schedule-primary-button,
+.schedule-form-actions button,
+.schedule-actions button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.schedule-primary-button {
+  border-color: transparent;
+  background: var(--accent-fill);
+  color: var(--text-on-accent);
+}
+
+.schedule-primary-button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.schedule-form {
+  margin-bottom: var(--gym-space-6);
+  padding: var(--gym-space-6);
+  border: 1px solid var(--border-color);
+  border-radius: var(--gym-radius-md);
+  background: var(--bg-card);
+  box-shadow: var(--gym-shadow-card);
+}
+
+.app-modal .schedule-form {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.schedule-form h2 {
+  margin: 0 0 var(--gym-space-6);
+  font-size: var(--gym-font-section);
+}
+
+.schedule-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gym-space-4);
+}
+
+.schedule-form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-body);
+  font-weight: 600;
+}
+
+.schedule-form-grid input:not([type="checkbox"]),
+.schedule-member-combobox > input,
+.schedule-form-grid select,
+.schedule-form-grid textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--gym-radius-sm);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--gym-font-body);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.schedule-form-grid input:not([type="checkbox"]):focus,
+.schedule-form-grid select:focus,
+.schedule-form-grid textarea:focus {
+  border-color: var(--accent-color);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-color) 18%, transparent);
+}
+
+.schedule-form-grid select {
+  padding-right: 36px;
+  cursor: pointer;
+}
+
+.schedule-form-grid textarea {
+  min-height: 100px;
+  resize: vertical;
+}
+
+.schedule-form-grid .schedule-checkbox-field {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--gym-space-3);
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.schedule-form-grid .schedule-reminder-checkbox {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  margin: 0;
+  accent-color: var(--accent-color);
+  cursor: pointer;
+}
+
+.schedule-date-field {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--gym-space-2);
+  color: var(--text-secondary);
+  font-size: var(--gym-font-body);
+  font-weight: 600;
+}
+
+.schedule-date-trigger {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gym-space-3);
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--gym-radius-sm);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--gym-font-body);
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+}
+
+.schedule-date-trigger:hover,
+.schedule-date-trigger[aria-expanded="true"] {
+  border-color: var(--accent-color);
+}
+
+.schedule-date-trigger > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.schedule-date-trigger .placeholder {
+  color: var(--text-secondary);
+}
+
+.schedule-date-trigger svg {
+  flex: 0 0 auto;
+  color: var(--accent-color);
+}
+
+.schedule-date-picker {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  width: min(340px, calc(100vw - 48px));
+  padding: var(--gym-space-3);
+  border: 1px solid var(--border-color);
+  border-radius: var(--gym-radius-md);
+  background: var(--bg-card);
+  box-shadow: var(--gym-shadow-card);
+  color: var(--text-primary);
+}
+
+.schedule-date-field:nth-child(4) .schedule-date-picker {
+  right: 0;
+  left: auto;
+}
+
+.schedule-date-picker-header {
+  display: grid;
+  grid-template-columns: 36px 1fr 36px;
+  align-items: center;
+  gap: var(--gym-space-2);
+  margin-bottom: var(--gym-space-3);
+}
+
+.schedule-date-picker-header strong {
+  font-size: var(--gym-font-body);
+  text-align: center;
+  text-transform: capitalize;
+}
+
+.schedule-date-picker-header button,
+.schedule-date-picker-footer button {
+  display: grid;
+  min-width: 34px;
+  min-height: 34px;
+  place-items: center;
+  border: 1px solid var(--border-color);
+  border-radius: var(--gym-radius-sm);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.schedule-date-picker-header button:hover,
+.schedule-date-picker-footer button:hover {
+  background: var(--bg-hover);
+}
+
+.schedule-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.schedule-calendar-weekday {
+  display: grid;
+  min-height: 30px;
+  place-items: center;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+  font-weight: 600;
+}
+
+.schedule-calendar-day {
+  min-width: 0;
+  min-height: 36px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--gym-font-caption);
+  cursor: pointer;
+}
+
+.schedule-calendar-day:hover {
+  border-color: var(--border-color);
+  background: var(--bg-hover);
+}
+
+.schedule-calendar-day.outside-month {
+  color: var(--text-secondary);
+  opacity: 0.6;
+}
+
+.schedule-calendar-day.selected {
+  background: var(--accent-fill);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.schedule-date-time-fields {
+  display: grid;
+  grid-template-columns: auto minmax(62px, 1fr) auto auto minmax(62px, 1fr);
+  align-items: center;
+  gap: var(--gym-space-2);
+  margin-top: var(--gym-space-4);
+  padding-top: var(--gym-space-3);
+  border-top: 1px solid var(--border-color);
+}
+
+.schedule-date-time-fields label {
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+}
+
+.schedule-date-time-fields select {
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--gym-font-caption);
+}
+
+.schedule-date-time-fields select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.schedule-date-picker-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--gym-space-3);
+}
+
+.schedule-date-picker-footer button {
+  padding: 0 var(--gym-space-3);
+  color: var(--accent-color);
+  font-size: var(--gym-font-caption);
+  font-weight: 600;
+}
+
+.schedule-member-picker {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--gym-space-2);
+}
+
+.schedule-member-picker > label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gym-space-2);
+  color: var(--text-secondary);
+  font-size: var(--gym-font-body);
+  font-weight: 600;
+}
+
+.schedule-member-count {
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+  font-weight: 500;
+}
+
+.schedule-member-selected {
+  display: flex;
+  min-height: 4px;
+  flex-wrap: wrap;
+  gap: var(--gym-space-2);
+}
+
+.schedule-member-chip {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--gym-space-2);
+  padding: 5px 8px 5px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  font-size: var(--gym-font-caption);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.schedule-member-chip button {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-card);
+  cursor: pointer;
+}
+
+.schedule-member-chip button:hover {
+  background: var(--bg-card);
+  color: var(--text-primary);
+}
+
+.schedule-member-combobox {
+  position: relative;
+}
+
+.schedule-member-combobox > input {
+  padding-right: 12px;
+}
+
+.schedule-member-options {
+  position: static;
+  max-height: 220px;
+  overflow-y: auto;
+  margin-top: 5px;
+  padding: 5px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--gym-radius-sm);
+  background: var(--bg-card);
+  box-shadow: var(--gym-shadow-card);
+  overscroll-behavior: contain;
+}
+
+.schedule-member-options > button {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gym-space-3);
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--gym-font-caption);
+  text-align: left;
+  cursor: pointer;
+}
+
+.schedule-member-options > button:hover,
+.schedule-member-options > button.selected {
+  background: var(--bg-hover);
+}
+
+.schedule-member-options > button.selected > span:last-child {
+  color: var(--accent-color);
+  font-weight: 700;
+}
+
+.schedule-member-empty {
+  margin: 0;
+  padding: var(--gym-space-3);
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+  text-align: center;
+}
+
+.schedule-member-close {
+  display: block;
+  min-height: 44px;
+  margin: 4px 0 0 auto;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--gym-font-caption);
+  cursor: pointer;
+}
+
+.schedule-description-field {
+  grid-column: 1 / -1;
+}
+
+.schedule-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--gym-space-3);
+  margin-top: var(--gym-space-6);
+  padding-top: var(--gym-space-4);
+  border-top: 1px solid var(--border-color);
+}
+
+.schedule-table-wrapper {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  background: var(--bg-card);
+}
+
+.schedule-record-list {
+  padding: 16px;
+}
+
+.schedule-record-card {
+  align-self: stretch;
+}
+
+.schedule-record-location {
+  display: block;
+  margin-top: 6px;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+}
+
+.schedule-record-card .schedule-actions {
+  white-space: normal;
+}
+
+.schedule-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.schedule-table th,
+.schedule-table td {
+  padding: 13px 12px;
+  border-bottom: 1px solid var(--border-color);
+  vertical-align: top;
+}
+
+.schedule-table td:first-child {
+  min-width: 180px;
+}
+
+.schedule-table th {
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+  white-space: nowrap;
+}
+
+.schedule-table td {
+  color: var(--text-primary);
+  font-size: var(--gym-font-body);
+}
+
+.schedule-table td > span,
+.schedule-details {
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+}
+
+.schedule-package-label {
+  display: block;
+  margin-top: 5px;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+}
+
+.schedule-details {
+  margin-top: 6px;
+}
+
+.schedule-details summary {
+  cursor: pointer;
+}
+
+.schedule-details p {
+  max-width: 260px;
+  margin: 7px 0;
+  white-space: normal;
+}
+
+.schedule-actions {
+  white-space: nowrap;
+}
+
+.schedule-actions button + button {
+  margin-left: 6px;
+}
+
+.schedule-actions .schedule-danger-button {
+  color: var(--status-danger-text);
+}
+
+.schedule-error {
+  margin-bottom: var(--gym-space-4);
+  padding: var(--gym-space-3) var(--gym-space-4);
+  border: 1px solid var(--status-danger-border);
+  border-radius: var(--gym-radius-sm);
+  background: var(--status-danger-bg);
+  color: var(--status-danger-text);
+  font-size: var(--gym-font-body);
+}
+
+.schedule-empty-state {
+  padding: var(--gym-space-8) var(--gym-space-6);
+  border: 1px solid var(--border-color);
+  border-radius: var(--gym-radius-md);
+  background: var(--bg-card);
+  text-align: center;
+}
+
+.schedule-empty-state h3 {
+  margin-bottom: var(--gym-space-2);
+  font-size: var(--gym-font-card);
+}
+
+.schedule-empty-state p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-body);
+  line-height: 1.55;
+}
+
+@media (max-width: 700px) {
+  .schedule-page-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .schedule-page-header .schedule-primary-button {
+    width: 100%;
+  }
+
+  .schedule-form {
+    padding: var(--gym-space-4);
+  }
+
+  .schedule-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .schedule-form-actions {
+    flex-direction: column-reverse;
+  }
+
+  .schedule-form-actions button {
+    width: 100%;
+  }
+}

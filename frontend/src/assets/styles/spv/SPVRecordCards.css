@@ -1,0 +1,147 @@
+.spv-record-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  align-items: stretch;
+  gap: 14px;
+  padding: 16px;
+}
+
+.spv-record-card {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--gym-radius-md);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  box-shadow: var(--gym-shadow-soft);
+}
+
+.spv-record-card__header {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.spv-record-card__title {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--gym-font-card);
+  line-height: 1.4;
+}
+
+.spv-record-card__badge {
+  flex: 0 0 auto;
+  max-width: 48%;
+  padding: 5px 9px;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.spv-record-card__badge.is-success {
+  border-color: var(--status-success-border);
+  background: var(--status-success-bg);
+  color: var(--status-success-text);
+}
+
+.spv-record-card__badge.is-warning {
+  border-color: var(--status-warning-border);
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
+}
+
+.spv-record-card__badge.is-danger {
+  border-color: var(--status-danger-border);
+  background: var(--status-danger-bg);
+  color: var(--status-danger-text);
+}
+
+.spv-record-card__fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 12px;
+  margin: 0;
+}
+
+.spv-record-card__field {
+  min-width: 0;
+}
+
+.spv-record-card__label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+  line-height: 1.4;
+}
+
+.spv-record-card__value {
+  display: block;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--gym-font-body);
+  line-height: 1.5;
+}
+
+.spv-record-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-color);
+}
+
+.spv-record-card__actions > button,
+.spv-record-card__actions > a {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--gym-radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--gym-font-caption);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.spv-record-card__actions > button:hover,
+.spv-record-card__actions > a:hover {
+  border-color: var(--accent-color);
+}
+
+.spv-record-card__actions > button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.spv-record-list__message {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 28px 18px;
+  border: 1px dashed var(--border-color);
+  border-radius: var(--gym-radius-md);
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+@media (max-width: 380px) {
+  .spv-record-card__fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,0 +1,218 @@
+.customer-dashboard {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+  color: var(--text-primary);
+}
+
+.customer-dashboard__content {
+  display: grid;
+  min-width: 0;
+  gap: clamp(16px, 2.4vw, 24px);
+}
+
+.customer-dashboard h1,
+.customer-dashboard p {
+  margin: 0;
+}
+
+.customer-dashboard__header {
+  display: flex;
+  min-width: 0;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  padding: clamp(18px, 2.5vw, 26px);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  background:
+    linear-gradient(120deg, color-mix(in srgb, var(--accent-color) 9%, var(--bg-card)), var(--bg-card) 70%);
+}
+
+.customer-dashboard__header > div {
+  min-width: 0;
+}
+
+.customer-dashboard__eyebrow {
+  color: var(--accent-ink);
+  font-size: var(--gym-font-caption);
+  font-weight: 750;
+  letter-spacing: 0.1em;
+}
+
+.customer-dashboard__header h1 {
+  margin: 7px 0 5px;
+  font-size: clamp(1.35rem, 3vw, 1.8rem);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.customer-dashboard__header p {
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.customer-dashboard__metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 14px;
+}
+
+.customer-dashboard__metrics article {
+  display: grid;
+  min-width: 0;
+  min-height: 112px;
+  align-content: space-between;
+  gap: 16px;
+  padding: clamp(16px, 2vw, 20px);
+  border: 1px solid var(--border-color);
+  border-radius: 15px;
+  background: var(--bg-card);
+  box-shadow: var(--gym-shadow-soft);
+}
+
+.customer-dashboard__metrics span,
+.customer-dashboard__last-visit {
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.customer-dashboard__metrics strong {
+  color: var(--text-primary);
+  font-size: clamp(1.5rem, 4vw, 1.9rem);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.customer-dashboard__last-visit {
+  padding: 12px 16px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--bg-card);
+}
+
+.customer-dashboard__section {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  padding: clamp(16px, 2.4vw, 24px);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  background: var(--bg-card);
+  box-shadow: var(--gym-shadow-soft);
+}
+
+.customer-dashboard__section-heading {
+  display: grid;
+  gap: 6px;
+}
+
+.customer-dashboard__section-heading h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: clamp(1.05rem, 2vw, 1.2rem);
+  line-height: 1.3;
+}
+
+.customer-dashboard__section-heading p {
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.customer-dashboard__cards {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 14px;
+}
+
+.customer-dashboard__detail-card,
+.customer-dashboard__empty-state,
+.customer-dashboard__notice {
+  padding: 18px;
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  background: var(--bg-card);
+}
+
+.customer-dashboard__detail-card {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 12px;
+  box-shadow: 0 2px 8px var(--shadow-color);
+}
+
+.customer-dashboard__detail-card h3 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 1rem;
+}
+
+.customer-dashboard__detail-card p,
+.customer-dashboard__detail-card dd {
+  color: var(--text-secondary);
+}
+
+.customer-dashboard__detail-card dl {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.customer-dashboard__detail-card dl > div {
+  display: grid;
+  grid-template-columns: minmax(90px, 0.65fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.customer-dashboard__detail-card dt {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+.customer-dashboard__detail-card dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.customer-dashboard__empty-state,
+.customer-dashboard__notice {
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+@media (max-width: 520px) {
+  .customer-dashboard {
+    gap: 14px;
+  }
+
+  .customer-dashboard__header {
+    padding: 18px 16px;
+  }
+
+  .customer-dashboard__metrics {
+    gap: 10px;
+  }
+
+  .customer-dashboard__metrics article {
+    min-height: 100px;
+  }
+
+  .customer-dashboard__section {
+    gap: 13px;
+    padding: 16px;
+  }
+
+  .customer-dashboard__detail-card,
+  .customer-dashboard__empty-state,
+  .customer-dashboard__notice {
+    padding: 15px;
+  }
+
+  .customer-dashboard__detail-card dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+  }
+}

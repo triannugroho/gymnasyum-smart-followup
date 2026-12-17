@@ -1,0 +1,433 @@
+.followup-modal-subtitle,
+.followup-member-summary h3,
+.followup-message-heading h3 {
+  margin: 0;
+}
+
+.followup-modal-subtitle {
+  margin-bottom: 16px;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-body);
+}
+
+.followup-modal-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 0;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.followup-modal-tabs button {
+  min-height: 44px;
+  flex: 0 0 auto;
+  padding: 12px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.followup-modal-tabs button.active {
+  border-bottom-color: var(--accent-color);
+  color: var(--text-primary);
+}
+
+.followup-modal-body {
+  display: grid;
+  grid-template-columns: minmax(230px, 0.85fr) minmax(0, 1.4fr);
+  gap: 20px;
+  padding: 12px 0 0;
+}
+
+.followup-member-summary,
+.followup-message-assistant {
+  min-width: 0;
+}
+
+.followup-member-summary h3,
+.followup-message-heading h3 {
+  margin-bottom: 14px;
+  font-size: var(--gym-font-card);
+}
+
+.followup-member-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  margin: 0 0 16px;
+}
+
+.followup-member-status label {
+  display: flex;
+  min-width: 180px;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+}
+
+.followup-member-status select,
+.followup-member-status button {
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--gym-font-caption);
+}
+
+.followup-member-status button {
+  cursor: pointer;
+}
+
+.followup-member-status button:disabled,
+.followup-member-status select:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.followup-member-status > span {
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+}
+
+.followup-member-summary dl {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+}
+
+.followup-member-summary dl > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.followup-member-summary dt,
+.followup-message-heading label,
+.followup-message-meta,
+.followup-message-heading span {
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+}
+
+.followup-member-summary dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--gym-font-body);
+}
+
+.followup-membership-lines span {
+  display: block;
+}
+
+.followup-message-assistant {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.followup-message-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.followup-message-heading span {
+  display: inline-block;
+}
+
+.followup-message-heading label {
+  display: flex;
+  min-width: 115px;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.followup-message-heading select,
+.followup-message-assistant textarea {
+  width: 100%;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+.followup-message-heading select {
+  min-width: 115px;
+  padding: 8px;
+}
+
+.followup-message-assistant textarea {
+  min-height: 130px;
+  padding: 12px;
+  resize: vertical;
+  font: inherit;
+  line-height: 1.5;
+}
+
+.followup-modal-workflow-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-color);
+}
+
+.followup-reminder-assignment {
+  display: flex;
+  min-width: 180px;
+  flex: 1 1 200px;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+}
+
+.followup-reminder-assignment select {
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.followup-ai-notice {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+  line-height: 1.5;
+}
+
+.followup-message-facts {
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-hover);
+}
+
+.followup-message-facts h4 {
+  margin: 0 0 6px;
+  font-size: var(--gym-font-caption);
+}
+
+.followup-message-facts ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+}
+
+.followup-contact-eligibility {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  font-size: var(--gym-font-caption);
+  line-height: 1.45;
+}
+
+.followup-contact-eligibility.eligible {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.followup-contact-eligibility.blocked {
+  border-color: var(--danger-color);
+  color: var(--danger-color);
+}
+
+.followup-message-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.followup-message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.followup-message-actions button,
+.followup-send-confirmation button,
+.followup-modal-workflow-actions button {
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.followup-message-actions button.primary,
+.followup-send-confirmation button.primary,
+.followup-modal-workflow-actions button.primary {
+  border-color: var(--accent-color);
+  background: var(--accent-fill);
+  color: var(--text-on-accent);
+}
+
+.followup-message-actions button:disabled,
+.followup-send-confirmation button:disabled,
+.followup-modal-workflow-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.followup-send-confirmation {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+}
+
+.followup-send-confirmation label {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: var(--gym-font-body);
+  line-height: 1.4;
+}
+
+.followup-send-confirmation input {
+  margin-top: 2px;
+}
+
+.followup-send-confirmation small {
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.followup-modal-error {
+  margin: 0;
+  color: var(--danger-color);
+  font-size: var(--gym-font-body);
+}
+
+.followup-modal-history {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow-y: auto;
+  padding: 10px 24px;
+}
+
+.followup-history-event {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.followup-history-topline {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.followup-history-event strong {
+  min-width: 0;
+  font-size: var(--gym-font-body);
+  overflow-wrap: anywhere;
+}
+
+.followup-history-topline time {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+  white-space: nowrap;
+}
+
+.followup-history-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+
+.followup-history-meta span {
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.followup-history-event p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: var(--gym-font-caption);
+  line-height: 1.45;
+}
+
+@media (max-width: 680px) {
+  .followup-modal-history {
+    padding-top: 8px;
+  }
+
+  .followup-history-topline {
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .followup-history-topline time {
+    font-size: var(--gym-font-caption);
+    white-space: normal;
+    text-align: right;
+  }
+
+  .followup-modal-body {
+    grid-template-columns: 1fr;
+    min-height: 0;
+    overscroll-behavior: contain;
+  }
+
+  .followup-message-heading {
+    flex-direction: column;
+  }
+
+  .followup-message-heading label,
+  .followup-message-heading select {
+    width: 100%;
+  }
+
+  .followup-modal-workflow-actions {
+    align-items: stretch;
+  }
+
+  .followup-reminder-assignment,
+  .followup-modal-workflow-actions > button {
+    width: 100%;
+  }
+
+  .followup-message-actions button,
+  .followup-modal-workflow-actions button,
+  .followup-send-confirmation button {
+    min-height: 44px;
+  }
+}
