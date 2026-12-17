@@ -292,6 +292,7 @@ function SPVFollowUps({
         [recommendation.id]: {
           provider: result.provider,
           model: result.model,
+          fallbackReason: result.fallbackReason?.message || '',
         },
       }));
     } catch (generationError) {
@@ -918,7 +919,13 @@ function SPVFollowUps({
               )}
               {recommendationDraftMetadata[selectedRecommendation.id] && (
                 <small className="spv-recommendation-review-hint">
-                  {t('Draft dari {{provider}} / {{model}} menunggu persetujuan SPV.', recommendationDraftMetadata[selectedRecommendation.id])}
+                  {recommendationDraftMetadata[selectedRecommendation.id].provider === 'gemini'
+                    ? t('Draf disusun oleh AI Gemini ({{model}}). Tetap tinjau sebelum dikirim.', recommendationDraftMetadata[selectedRecommendation.id])
+                    : recommendationDraftMetadata[selectedRecommendation.id].fallbackReason
+                      ? t('Gemini gagal ({{reason}}). Draf template lokal digunakan.', {
+                        reason: recommendationDraftMetadata[selectedRecommendation.id].fallbackReason,
+                      })
+                      : t('Variasi template lokal disiapkan untuk ditinjau.')}
                 </small>
               )}
               {followupDraftStatus && !followupDraftStatus.available && (

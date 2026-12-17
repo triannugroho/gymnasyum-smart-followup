@@ -213,6 +213,7 @@ const generateReminderDraft = async (req, res, next) => {
       provider: generated.provider,
       model: generated.model,
       promptVersion: generated.promptVersion,
+      fallbackReason: generated.fallbackReason || null,
     });
     if (saved.notFound) return response.error(res, 'Reminder not found', 404);
     if (saved.notSchedulable) {

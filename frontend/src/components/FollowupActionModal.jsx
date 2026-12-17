@@ -154,17 +154,22 @@ function FollowupActionModal({
     };
   }, [followup.id, hasExternalHistory]);
 
-  const handleGenerateDraft = async (variation = draftVariation + 1) => {
+  const handleGenerateDraft = async ({
+    purpose = messageGoal,
+    tone = messageTone,
+    variation = draftVariation + 1,
+  } = {}) => {
     setRequestingDraft(true);
     setMessageError('');
+    setGeneratedDraftMetadata(null);
     const generatorAvailable = typeof onGenerateDraft === 'function';
     try {
       if (!generatorAvailable) {
         const fallback = createFollowupMessageTemplate(
           followup,
-          messageGoal,
+          purpose,
           t,
-          messageTone,
+          tone,
           formatDate,
           variation,
         );
@@ -179,8 +184,8 @@ function FollowupActionModal({
         return;
       }
       const options = {
-        purpose: messageGoal,
-        tone: messageTone,
+        purpose,
+        tone,
         variation,
         previousDraft: message,
       };
@@ -193,15 +198,16 @@ function FollowupActionModal({
       setGeneratedDraftMetadata({
         provider: result.provider,
         model: result.model,
+        fallbackReason: result.fallbackReason?.message || '',
       });
       setDraftVariation(variation);
       setSendConfirmation(false);
     } catch (error) {
       const fallback = createFollowupMessageTemplate(
         followup,
-        messageGoal,
+        purpose,
         t,
-        messageTone,
+        tone,
         formatDate,
         variation,
       );
@@ -210,17 +216,26 @@ function FollowupActionModal({
       setGeneratedDraftMetadata({
         provider: 'local_template',
         model: 'frontend-followup-template-v2',
+        fallbackReason: generatorAvailable ? error.message : '',
       });
       setDraftVariation(variation);
       setSendConfirmation(false);
       setMessageError(generatorAvailable
-        ? t('Draf otomatis gagal: {{reason}} Variasi template lokal digunakan.', {
-          reason: error.message,
+        ? t('Generasi otomatis gagal: {{reason}} Template lokal digunakan.', {
+          reason: error.message || t('Terjadi kesalahan yang tidak diketahui.'),
         })
         : error.message);
     } finally {
       setRequestingDraft(false);
     }
+  };
+
+  const handleMessageSettingsChange = (purpose, tone) => {
+    setMessageGoal(purpose);
+    setMessageTone(tone);
+    setDraftVariation(0);
+    setSendConfirmation(false);
+    void handleGenerateDraft({ purpose, tone, variation: 0 });
   };
 
   const handleOpenWhatsApp = () => {
@@ -375,21 +390,9 @@ function FollowupActionModal({
                   {t('Tujuan Pesan')}
                   <select
                     value={messageGoal}
-                    disabled={readOnlyMessage}
+                    disabled={readOnlyMessage || generatingDraft || requestingDraft}
                     onChange={(event) => {
-                      const nextGoal = event.target.value;
-                      setMessageGoal(nextGoal);
-                      setDraftVariation(0);
-                      const nextMessage = createFollowupMessageTemplate(
-                        followup,
-                        nextGoal,
-                        t,
-                        messageTone,
-                        formatDate,
-                      );
-                      setMessage(nextMessage);
-                      onMessageChange?.(nextMessage);
-                      setSendConfirmation(false);
+                      handleMessageSettingsChange(event.target.value, messageTone);
                     }}
                   >
                     <option value="promo">{t('Promo')}</option>
@@ -402,21 +405,9 @@ function FollowupActionModal({
                   {t('Nada')}
                   <select
                     value={messageTone}
-                    disabled={readOnlyMessage}
+                    disabled={readOnlyMessage || generatingDraft || requestingDraft}
                     onChange={(event) => {
-                      const nextTone = event.target.value;
-                      setMessageTone(nextTone);
-                      setDraftVariation(0);
-                      const nextMessage = createFollowupMessageTemplate(
-                        followup,
-                        messageGoal,
-                        t,
-                        nextTone,
-                        formatDate,
-                      );
-                      setMessage(nextMessage);
-                      onMessageChange?.(nextMessage);
-                      setSendConfirmation(false);
+                      handleMessageSettingsChange(messageGoal, event.target.value);
                     }}
                   >
                     <option value="friendly">{t('Ramah')}</option>
@@ -438,7 +429,7 @@ function FollowupActionModal({
               ) : draftGeneratorStatus?.available ? (
                 <p className="followup-ai-notice">
                   {onGenerateDraft
-                    ? t('Provider AI tersedia. Draft yang dihasilkan tetap harus ditinjau dan disetujui SPV.')
+                    ? t('Kunci Gemini terpasang. Sumber draf aktual ditampilkan setelah generasi.')
                     : t('Provider AI hanya dapat digunakan pada alur tinjauan SPV.')}
                 </p>
               ) : draftGeneratorStatus?.fallbackAvailable ? (
@@ -462,7 +453,7 @@ function FollowupActionModal({
 
               <textarea
                 value={message}
-                readOnly={readOnlyMessage}
+                readOnly={readOnlyMessage || generatingDraft || requestingDraft}
                 onChange={(event) => {
                   const nextMessage = event.target.value;
                   setMessage(nextMessage);
@@ -482,13 +473,18 @@ function FollowupActionModal({
                   onClick={() => handleGenerateDraft()}
                   disabled={readOnlyMessage || generatingDraft || requestingDraft}
                 >
-                  {t('Buat Ulang')}
+                  {requestingDraft || generatingDraft ? t('Menyusun...') : t('Buat Ulang')}
                 </button>
                 <button
                   type="button"
                   className="primary"
                   onClick={handleOpenWhatsApp}
-                  disabled={!canOpenWhatsApp || !message.trim()}
+                  disabled={
+                    !canOpenWhatsApp
+                    || !message.trim()
+                    || generatingDraft
+                    || requestingDraft
+                  }
                 >
                   {t(currentUserRole === 'spv' ? 'Kirim Pesan' : 'Tinjau Pesan')}
                 </button>
@@ -501,9 +497,13 @@ function FollowupActionModal({
 
               {generatedDraftMetadata && (
                 <p className="followup-ai-notice" role="status">
-                  {generatedDraftMetadata.provider === 'local_template'
-                    ? t('Variasi template lokal disiapkan untuk ditinjau.')
-                    : t('Draft dari {{provider}} / {{model}} menunggu persetujuan SPV.', generatedDraftMetadata)}
+                  {generatedDraftMetadata.provider === 'gemini'
+                    ? t('Draf disusun oleh AI Gemini ({{model}}). Tetap tinjau sebelum dikirim.', generatedDraftMetadata)
+                    : generatedDraftMetadata.fallbackReason
+                      ? t('Gemini gagal ({{reason}}). Draf template lokal digunakan.', {
+                        reason: generatedDraftMetadata.fallbackReason,
+                      })
+                      : t('Variasi template lokal disiapkan untuk ditinjau.')}
                 </p>
               )}
               {messageError && <p className="followup-modal-error" role="alert">{t(messageError)}</p>}

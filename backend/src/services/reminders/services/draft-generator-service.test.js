@@ -52,6 +52,7 @@ test('local fallback varies across purpose and tone and changes on regeneration'
 test('Gemini receives generic purpose and tone only, then localizes member context', async () => {
   let requestUrl = '';
   let requestBody = '';
+  let requestOptions;
   const service = createDraftGeneratorService({
     getConfiguration: () => ({
       apiKey: 'test-key-not-a-secret',
@@ -60,6 +61,7 @@ test('Gemini receives generic purpose and tone only, then localizes member conte
     fetchImpl: async (url, options) => {
       requestUrl = url;
       requestBody = options.body;
+      requestOptions = options;
       return {
         ok: true,
         json: async () => ({
@@ -88,12 +90,15 @@ test('Gemini receives generic purpose and tone only, then localizes member conte
   assert.equal(result.status, 'generated');
   assert.equal(result.provider, 'gemini');
   assert.match(requestUrl, /models\/gemini-2\.5-flash:generateContent/);
+  assert.doesNotMatch(requestUrl, /key=/i);
+  assert.equal(requestOptions.headers['x-goog-api-key'], 'test-key-not-a-secret');
   assert.match(result.draft, /Raka/);
   assert.match(result.draft, /Strength Club/);
   assert.doesNotMatch(requestBody, /Raka Pratama|6281234567890|raka@example\.test/);
 });
 
 test('Gemini failures use a contextual local fallback', async () => {
+  const warnings = [];
   const service = createDraftGeneratorService({
     getConfiguration: () => ({
       apiKey: 'test-key-not-a-secret',
@@ -102,6 +107,7 @@ test('Gemini failures use a contextual local fallback', async () => {
     fetchImpl: async () => {
       throw new Error('simulated provider failure');
     },
+    logger: { warn: (message) => warnings.push(message) },
   });
 
   const result = await service.generateFollowupDraft({
@@ -114,6 +120,42 @@ test('Gemini failures use a contextual local fallback', async () => {
 
   assert.equal(result.status, 'generated');
   assert.equal(result.provider, 'local_template');
+  assert.equal(result.fallbackReason.code, 'network_error');
   assert.match(result.draft, /Salsa/);
   assert.match(result.draft, /Gymnasium Kemang/);
+  assert.match(warnings[0], /network_error/);
+});
+
+test('Gemini HTTP errors return a safe reason and never log the API key', async () => {
+  const apiKey = 'test-key-not-a-secret';
+  const warnings = [];
+  const service = createDraftGeneratorService({
+    getConfiguration: () => ({
+      apiKey,
+      model: 'gemini-2.5-flash',
+    }),
+    fetchImpl: async () => ({
+      ok: false,
+      status: 401,
+      json: async () => ({
+        error: {
+          status: 'UNAUTHENTICATED',
+          message: `Invalid API key ${apiKey}`,
+        },
+      }),
+    }),
+    logger: { warn: (message) => warnings.push(message) },
+  });
+
+  const result = await service.generateFollowupDraft({
+    purpose: 'promo',
+    tone: 'friendly',
+    customerName: 'Nadia Kusuma',
+  });
+
+  assert.equal(result.provider, 'local_template');
+  assert.equal(result.fallbackReason.code, 'http_401');
+  assert.match(result.fallbackReason.message, /UNAUTHENTICATED/);
+  assert.doesNotMatch(result.fallbackReason.message, new RegExp(apiKey));
+  assert.doesNotMatch(warnings.join('\n'), new RegExp(apiKey));
 });

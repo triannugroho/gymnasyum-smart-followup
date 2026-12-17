@@ -423,6 +423,7 @@ const generateFollowupDraft = async (req, res, next) => {
       model: generated.model,
       promptVersion: generated.promptVersion,
       persisted: true,
+      fallbackReason: generated.fallbackReason || null,
     });
   } catch (error) {
     return next(error);
