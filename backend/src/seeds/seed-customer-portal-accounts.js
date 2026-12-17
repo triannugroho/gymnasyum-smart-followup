@@ -2,6 +2,8 @@ import 'dotenv/config';
 import bcrypt from 'bcrypt';
 import pool, { closeUserAdminPool, getUserAdminPool } from '../config/database.js';
 import { normalizeCustomerPhone } from '../utils/customer-phone.js';
+import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 
 const databaseName = 'gymnasyum_db';
 const officialLocationNames = {
@@ -9,7 +11,7 @@ const officialLocationNames = {
   Kemang: 'Gymnasium Kemang',
   Galaxy: 'Gymnasyum Galaxy',
 };
-const customers = [
+export const customers = [
   {
     name: 'Nanda Permata',
     email: 'nanda.permata95@gmail.com',
@@ -175,7 +177,7 @@ const findExistingAccount = async (client, email) => {
     `SELECT id, role, is_active, name, gym_location_id
      FROM public.users
      WHERE pg_catalog.lower(email) = $1`,
-    [email],
+    [email.toLowerCase()],
   );
   return result.rows[0] || null;
 };
@@ -191,7 +193,7 @@ const findExistingCustomer = async (client, email) => {
        ) AS has_membership
      FROM public.customers customer
      WHERE pg_catalog.lower(customer.email) = $1`,
-    [email],
+    [email.toLowerCase()],
   );
   return result.rows[0] || null;
 };
@@ -337,7 +339,9 @@ const seed = async () => {
   }
 };
 
-seed().catch((error) => {
-  console.error('Customer portal account fixture failed:', error.message);
-  process.exitCode = 1;
-});
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  seed().catch((error) => {
+    console.error('Customer portal account fixture failed:', error.message);
+    process.exitCode = 1;
+  });
+}

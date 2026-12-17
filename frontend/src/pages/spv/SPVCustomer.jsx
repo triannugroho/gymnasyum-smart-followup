@@ -134,7 +134,8 @@ function SPVCustomer() {
             <button
               type="button"
               className="delete-action"
-              disabled={!account.is_active || deletingAccountId === account.id}
+              disabled={!account.is_active
+                || deletingAccountId === account.id}
               onClick={() => handleDeleteAccount(account)}
             >
               {deletingAccountId === account.id
