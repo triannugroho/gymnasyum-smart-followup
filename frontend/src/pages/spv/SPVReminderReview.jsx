@@ -40,7 +40,6 @@ function SPVReminderReview() {
   const [historyEvents, setHistoryEvents] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [selectedReminder, setSelectedReminder] = useState(null);
-  const [savedDrafts, setSavedDrafts] = useState({});
   const [openingReminderId, setOpeningReminderId] = useState('');
   const [confirmingSendId, setConfirmingSendId] = useState('');
   const [sendingId, setSendingId] = useState('');
@@ -195,14 +194,6 @@ function SPVReminderReview() {
       draftMessage: drafts[selectedReminder.id] ?? selectedReminder.message ?? '',
     }
     : null;
-  const hasSelectedDraft = selectedReminder
-    && Object.prototype.hasOwnProperty.call(drafts, selectedReminder.id);
-  const isSelectedDraftSaved = selectedReminder
-    ? Object.prototype.hasOwnProperty.call(savedDrafts, selectedReminder.id)
-      ? savedDrafts[selectedReminder.id]
-      : !hasSelectedDraft && Boolean(selectedReminder.message)
-    : false;
-
   return (
     <>
     <section className="spv-followups-panel">
@@ -375,8 +366,6 @@ function SPVReminderReview() {
           hidePicDetails
           draftGeneratorStatus={aiStatus}
           initialTab={modalInitialTab}
-          draftSavedInitially={isSelectedDraftSaved}
-          draftSavedLabel="Draft tersimpan sementara"
           hideSendConfirmation
           readOnlyMessage={!isSelectedReminderPending}
           generatingDraft={generatingDraftId === selectedReminder.id}
@@ -385,20 +374,6 @@ function SPVReminderReview() {
             setDrafts((previous) => ({
               ...previous,
               [selectedReminder.id]: message,
-            }));
-            setSavedDrafts((previous) => ({
-              ...previous,
-              [selectedReminder.id]: false,
-            }));
-          }}
-          onSaveDraft={(message) => {
-            setDrafts((previous) => ({
-              ...previous,
-              [selectedReminder.id]: message,
-            }));
-            setSavedDrafts((previous) => ({
-              ...previous,
-              [selectedReminder.id]: true,
             }));
           }}
           onHistoryOpen={() => loadReminderHistory(selectedReminder)}

@@ -29,5 +29,4 @@ export const toFollowupModalDataFromRecommendation = (recommendation) => ({
   assigneeLocationId: recommendation.followupAssigneeLocationId,
   status: recommendation.taskStatus || 'pending',
   draftMessage: recommendation.draftMessage,
-  lastConfirmedSendAt: recommendation.lastConfirmedSendAt,
 });

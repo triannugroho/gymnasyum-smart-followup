@@ -531,15 +531,6 @@ export const confirmFollowUpReply = (customerId) =>
     body: JSON.stringify({ status: 'completed', confirmReply: true }),
   });
 
-export const saveFollowUpDraft = (customerId, message, recommendationId) =>
-  apiRequest(`/followups/${customerId}/draft`, {
-    method: 'PUT',
-    body: JSON.stringify({
-      message,
-      ...(recommendationId ? { recommendation_id: recommendationId } : {}),
-    }),
-  });
-
 export const confirmFollowUpSent = (
   followupId,
   message,

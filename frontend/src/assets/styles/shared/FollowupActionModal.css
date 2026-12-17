@@ -235,33 +235,6 @@
   font-size: var(--gym-font-caption);
 }
 
-.followup-contact-eligibility {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 10px 12px;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  font-size: var(--gym-font-caption);
-  line-height: 1.45;
-}
-
-.followup-contact-eligibility.eligible {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.followup-contact-eligibility.blocked {
-  border-color: var(--danger-color);
-  color: var(--danger-color);
-}
-
-.followup-message-meta {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-}
-
 .followup-message-actions {
   display: flex;
   flex-wrap: wrap;

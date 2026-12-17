@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getFollowupSendPolicyError } from './followup-send-policy.js';
 
-const now = new Date('2026-12-17T03:00:00.000Z');
 const validAction = {
   followup: {
     gym_location_id: 'branch-1',
@@ -20,8 +19,6 @@ const validAction = {
     contact_permission: false,
   },
   recommendations: [],
-  lastConfirmedSendAt: null,
-  now,
 };
 
 test('allows SPV follow-up when contact permission is false', () => {
@@ -35,5 +32,16 @@ test('keeps SPV follow-up actions scoped to the assigned branch', () => {
       actorLocationId: 'branch-2',
     }),
     'forbidden',
+  );
+});
+
+test('allows follow-up confirmation after 18:00 WIB and without a send cooldown', () => {
+  assert.equal(
+    getFollowupSendPolicyError({
+      ...validAction,
+      now: new Date('2026-12-17T11:42:00.000Z'),
+      lastConfirmedSendAt: new Date('2026-12-17T11:40:00.000Z'),
+    }),
+    '',
   );
 });

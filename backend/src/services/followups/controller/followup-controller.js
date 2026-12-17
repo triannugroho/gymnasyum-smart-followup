@@ -1,6 +1,5 @@
 import manualDeliveryEvidence from '../../../utils/delivery-evidence.js';
 import FollowupRepositories from '../repositories/followup-repositories.js';
-import { followupContactPolicy } from '../policies/followup-send-policy.js';
 import RecommendationRepositories from '../repositories/recommendation-repositories.js';
 import PriorityClassificationService from '../services/priority-classification-service.js';
 import DraftGeneratorService from '../../reminders/services/draft-generator-service.js';
@@ -195,22 +194,6 @@ const confirmFollowupSent = async (req, res, next) => {
         409,
       );
     }
-    if (result.outsideContactHours) {
-      const start = followupContactPolicy.contactStart;
-      const end = followupContactPolicy.contactEnd;
-      return response.error(
-        res,
-        `Messages can only be confirmed between ${start} and ${end} ${followupContactPolicy.timezone} time`,
-        409,
-      );
-    }
-    if (result.contactCooldown) {
-      return response.error(
-        res,
-        `At least ${followupContactPolicy.minimumGapHours} hours must pass between confirmed messages to the same customer`,
-        409,
-      );
-    }
     if (result.invalidRecommendation) {
       return response.error(
         res,
@@ -239,7 +222,7 @@ const confirmFollowupSent = async (req, res, next) => {
       res,
       'Manual delivery confirmation recorded; provider delivery is not verified',
       { ...result, deliveryEvidence: manualDeliveryEvidence },
-      201,
+      200,
     );
   } catch (error) {
     next(error);

@@ -1,62 +1,5 @@
-import followupContactPolicy from '../../../config/followup-contact-policy.json' with { type: 'json' };
-
 const sendableTaskStatuses = new Set(['pending', 'in_progress']);
 const operationalPicRoles = new Set(['spv', 'staff']);
-
-const getContactTimeParts = (date) => {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: followupContactPolicy.timezone,
-    weekday: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(date);
-  const part = (type) => parts.find((item) => item.type === type)?.value;
-  const weekdays = {
-    Mon: 1,
-    Tue: 2,
-    Wed: 3,
-    Thu: 4,
-    Fri: 5,
-    Sat: 6,
-    Sun: 7,
-  };
-  return {
-    weekday: weekdays[part('weekday')],
-    minutes: Number(part('hour')) * 60 + Number(part('minute')),
-  };
-};
-
-const isWithinContactHours = (date) => {
-  const { weekday, minutes } = getContactTimeParts(date);
-  const [startHour, startMinute] = followupContactPolicy.contactStart
-    .split(':')
-    .map(Number);
-  const [endHour, endMinute] = followupContactPolicy.contactEnd
-    .split(':')
-    .map(Number);
-  const start = startHour * 60 + startMinute;
-  const end = endHour * 60 + endMinute;
-  return followupContactPolicy.allowedWeekdays.includes(weekday)
-    && minutes >= start
-    && minutes < end;
-};
-
-const getContactTimeBlockReason = (followup, now) => {
-  if (!isWithinContactHours(now)) {
-    const start = followupContactPolicy.contactStart.replace(':', '.');
-    const end = followupContactPolicy.contactEnd.replace(':', '.');
-    return `Pengiriman hanya dapat dikonfirmasi pukul ${start}–${end} WIB.`;
-  }
-  if (
-    followup.lastConfirmedSendAt
-    && now.getTime() - new Date(followup.lastConfirmedSendAt).getTime()
-      < followupContactPolicy.minimumGapHours * 60 * 60 * 1000
-  ) {
-    return `Jeda minimal ${followupContactPolicy.minimumGapHours} jam sejak pengiriman terkonfirmasi terakhir belum terpenuhi.`;
-  }
-  return '';
-};
 
 const isManualFollowupAfterReply = (followup) => (
   followup?.hasConfirmedReply === true
@@ -110,7 +53,6 @@ export const getFollowupSendBlockReason = (
   currentUserId,
   currentUserRole,
   currentUserLocationId,
-  now = new Date(),
 ) => {
   if (!followup?.phone) {
     return 'Nomor WhatsApp belum diisi.';
@@ -138,8 +80,6 @@ export const getFollowupSendBlockReason = (
     if (followup.recommendationStatus === 'pending') {
       return 'Rekomendasi harus disetujui SPV sebelum pengiriman.';
     }
-    const contactTimeBlockReason = getContactTimeBlockReason(followup, now);
-    if (contactTimeBlockReason) return contactTimeBlockReason;
     if (
       followup.followupId
       && !sendableTaskStatuses.has(followup.taskStatus)
@@ -192,8 +132,6 @@ export const getFollowupSendBlockReason = (
   ) {
     return 'Staff hanya dapat mengirim follow-up yang ditugaskan kepadanya.';
   }
-  const contactTimeBlockReason = getContactTimeBlockReason(followup, now);
-  if (contactTimeBlockReason) return contactTimeBlockReason;
   if (
     !sendableTaskStatuses.has(followup.taskStatus)
     && !isManualFollowupAfterReply(followup)

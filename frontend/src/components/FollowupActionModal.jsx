@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import {
   confirmFollowUpSent,
   getFollowUpHistory,
-  saveFollowUpDraft,
 } from '../services/api';
 import { openWhatsApp } from '../utils/whatsapp.js';
 import {
@@ -58,12 +57,9 @@ function FollowupActionModal({
   savingStatus = false,
   statusError = '',
   initialTab = 'summary',
-  draftSavedInitially,
-  draftSavedLabel = 'Draft tersimpan',
   hideSendConfirmation = false,
   readOnlyMessage = false,
   onMessageChange,
-  onSaveDraft: saveDraftOverride,
   onGenerateDraft,
   generatingDraft = false,
   onHistoryOpen,
@@ -94,13 +90,9 @@ function FollowupActionModal({
   const [historyError, setHistoryError] = useState('');
   const [messageError, setMessageError] = useState('');
   const [historyLoading, setHistoryLoading] = useState(true);
-  const [savingDraft, setSavingDraft] = useState(false);
   const [requestingDraft, setRequestingDraft] = useState(false);
   const [draftVariation, setDraftVariation] = useState(0);
   const [generatedDraftMetadata, setGeneratedDraftMetadata] = useState(null);
-  const [draftSaved, setDraftSaved] = useState(
-    () => draftSavedInitially ?? Boolean(followup.draftMessage),
-  );
   const [sendConfirmation, setSendConfirmation] = useState(false);
   const [sendAttempted, setSendAttempted] = useState(false);
   const [savingSend, setSavingSend] = useState(false);
@@ -162,31 +154,6 @@ function FollowupActionModal({
     };
   }, [followup.id, hasExternalHistory]);
 
-  const handleSaveDraft = async () => {
-    setSavingDraft(true);
-    setMessageError('');
-    try {
-      if (saveDraftOverride) {
-        await saveDraftOverride(message.trim(), followup);
-      } else {
-        await saveFollowUpDraft(
-          followup.id,
-          message.trim(),
-          currentUserRole === 'spv' ? followup.recommendationId : undefined,
-        );
-      }
-      setDraftSaved(true);
-      if (!hasExternalHistory && !saveDraftOverride) {
-        const data = await getFollowUpHistory(followup.id);
-        setHistory(data.events || []);
-      }
-    } catch (error) {
-      setMessageError(error.message);
-    } finally {
-      setSavingDraft(false);
-    }
-  };
-
   const handleGenerateDraft = async (variation = draftVariation + 1) => {
     setRequestingDraft(true);
     setMessageError('');
@@ -207,7 +174,6 @@ function FollowupActionModal({
           provider: 'local_template',
           model: 'frontend-followup-template-v2',
         });
-        setDraftSaved(false);
         setDraftVariation(variation);
         setSendConfirmation(false);
         return;
@@ -220,16 +186,14 @@ function FollowupActionModal({
       };
       const result = await onGenerateDraft(followup, options);
       if (result?.status !== 'generated' || !result.draft) {
-        throw new Error(t('Provider AI tidak menghasilkan draft yang dapat disimpan.'));
+        throw new Error(t('Provider AI tidak menghasilkan draft.'));
       }
       setMessage(result.draft);
       onMessageChange?.(result.draft);
-      const saved = await saveDraftOverride?.(result.draft, followup);
       setGeneratedDraftMetadata({
         provider: result.provider,
         model: result.model,
       });
-      setDraftSaved(Boolean(result.persisted || saved));
       setDraftVariation(variation);
       setSendConfirmation(false);
     } catch (error) {
@@ -247,7 +211,6 @@ function FollowupActionModal({
         provider: 'local_template',
         model: 'frontend-followup-template-v2',
       });
-      setDraftSaved(false);
       setDraftVariation(variation);
       setSendConfirmation(false);
       setMessageError(generatorAvailable
@@ -257,16 +220,6 @@ function FollowupActionModal({
         : error.message);
     } finally {
       setRequestingDraft(false);
-    }
-  };
-
-  const handleCopy = async () => {
-    setMessageError('');
-    try {
-      await navigator.clipboard.writeText(message);
-      setSendAttempted(true);
-    } catch {
-      setMessageError(t('Pesan tidak dapat disalin. Silakan salin teks secara manual.'));
     }
   };
 
@@ -313,7 +266,7 @@ function FollowupActionModal({
           ? 'Selesai'
           : 'Kirim Pesan')}
       onClose={onClose}
-      closeDisabled={savingSend || savingDraft || generatingDraft || savingStatus}
+      closeDisabled={savingSend || generatingDraft || savingStatus}
       size="wide"
     >
         <p className="followup-modal-subtitle">{followup.name}</p>
@@ -436,7 +389,6 @@ function FollowupActionModal({
                       );
                       setMessage(nextMessage);
                       onMessageChange?.(nextMessage);
-                      setDraftSaved(false);
                       setSendConfirmation(false);
                     }}
                   >
@@ -464,7 +416,6 @@ function FollowupActionModal({
                       );
                       setMessage(nextMessage);
                       onMessageChange?.(nextMessage);
-                      setDraftSaved(false);
                       setSendConfirmation(false);
                     }}
                   >
@@ -509,20 +460,6 @@ function FollowupActionModal({
                 </ul>
               </section>
 
-              {!hideSendConfirmation && (
-                <div
-                  className={`followup-contact-eligibility ${sendBlockReason ? 'blocked' : 'eligible'}`}
-                  role={sendBlockReason ? 'alert' : 'status'}
-                >
-                  <strong>{t('Kelayakan kontak')}</strong>
-                  <span>
-                    {sendBlockReason
-                      ? t(sendBlockReason)
-                      : t('Memenuhi syarat untuk konfirmasi manual setelah pesan benar-benar dikirim.')}
-                  </span>
-                </div>
-              )}
-
               <textarea
                 value={message}
                 readOnly={readOnlyMessage}
@@ -530,7 +467,6 @@ function FollowupActionModal({
                   const nextMessage = event.target.value;
                   setMessage(nextMessage);
                   onMessageChange?.(nextMessage);
-                  setDraftSaved(false);
                   setSendConfirmation(false);
                 }}
                 maxLength={5000}
@@ -539,41 +475,14 @@ function FollowupActionModal({
               />
               <div className="followup-message-meta">
                 <span>{t('{{count}} karakter', { count: message.length })}</span>
-                <span>{draftSaved ? t(draftSavedLabel) : t('Perubahan belum disimpan')}</span>
               </div>
               <div className="followup-message-actions">
-                {onGenerateDraft
-                  && (draftGeneratorStatus?.available
-                    || draftGeneratorStatus?.fallbackAvailable)
-                  && !readOnlyMessage && (
-                    <button
-                      type="button"
-                      onClick={() => handleGenerateDraft()}
-                      disabled={generatingDraft || requestingDraft || savingDraft}
-                    >
-                      {generatingDraft || requestingDraft
-                        ? t('Membuat draft...')
-                        : draftGeneratorStatus.available
-                          ? t('Buat draft dengan AI')
-                          : t('Buat draft kontekstual')}
-                    </button>
-                )}
-                <button type="button" onClick={handleCopy} disabled={!message.trim()}>
-                  {t('Salin')}
-                </button>
                 <button
                   type="button"
                   onClick={() => handleGenerateDraft()}
-                  disabled={readOnlyMessage || generatingDraft || requestingDraft || savingDraft}
+                  disabled={readOnlyMessage || generatingDraft || requestingDraft}
                 >
                   {t('Buat Ulang')}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSaveDraft}
-                  disabled={savingDraft || readOnlyMessage}
-                >
-                  {savingDraft ? t('Menyimpan...') : t('Simpan Draft')}
                 </button>
                 <button
                   type="button"

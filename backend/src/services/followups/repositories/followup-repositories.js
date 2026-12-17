@@ -250,7 +250,6 @@ const findAll = async ({ search = '', user }) => {
        latest_reminder.status AS "lastReminderStatus",
        latest_reminder.responded_at AS "lastReminderRespondedAt",
        latest_activity.created_at AS "lastContactAt",
-       last_confirmed_send.created_at AS "lastConfirmedSendAt",
        latest_activity.channel AS "lastContactChannel"
      FROM customers c
      JOIN LATERAL (
@@ -347,18 +346,6 @@ const findAll = async ({ search = '', user }) => {
        ORDER BY event.created_at DESC
        LIMIT 1
      ) latest_activity ON TRUE
-     LEFT JOIN LATERAL (
-       SELECT created_at
-       FROM followup_events
-       WHERE customer_id = c.id
-         AND gym_location_id = $1
-         AND event_type = 'activity'
-         AND channel = 'WhatsApp'
-         AND result = ANY($${confirmedResultsParameter}::text[])
-         AND NULLIF(BTRIM(note), '') IS NOT NULL
-       ORDER BY created_at DESC, id DESC
-       LIMIT 1
-     ) last_confirmed_send ON TRUE
      LEFT JOIN visit_summary ON visit_summary.customer_id = c.id
      WHERE ${conditions.join(' AND ')}
        AND (
@@ -832,7 +819,6 @@ const confirmSentAndWait = async ({
   message,
   messagePurpose,
   actor,
-  now = new Date(),
 }) => {
   const client = await pool.connect();
   const purposeTag = {
@@ -848,25 +834,9 @@ const confirmSentAndWait = async ({
 
   try {
     await client.query('BEGIN');
-    const findLastConfirmedSendAt = async (customerId, locationId) => {
-      const result = await client.query(
-        `SELECT MAX(created_at) AS last_confirmed_send_at
-         FROM followup_events
-         WHERE customer_id = $1
-           AND gym_location_id = $3
-           AND event_type = 'activity'
-           AND channel = 'WhatsApp'
-           AND result = ANY($2::text[])
-           AND NULLIF(BTRIM(note), '') IS NOT NULL`,
-        [customerId, confirmedWhatsAppResults, locationId],
-      );
-      return result.rows[0].last_confirmed_send_at;
-    };
-
     let followup;
     let membership;
     let recommendationRows;
-    let lastConfirmedSendAt;
 
     if (recommendationId) {
       if (actor.role !== 'spv') {
@@ -916,10 +886,6 @@ const confirmSentAndWait = async ({
         return { noActiveMembership: true };
       }
       membership = membershipResult.rows[0];
-      lastConfirmedSendAt = await findLastConfirmedSendAt(
-        recommendation.customer_id,
-        recommendation.gym_location_id,
-      );
 
       if (recommendation.followup_id) {
         const taskResult = await client.query(
@@ -1100,10 +1066,6 @@ const confirmSentAndWait = async ({
         [followup.customer_id, followup.gym_location_id],
       );
       membership = membershipResult.rows[0] || null;
-      lastConfirmedSendAt = await findLastConfirmedSendAt(
-        followup.customer_id,
-        followup.gym_location_id,
-      );
       const recommendationResult = await client.query(
         `SELECT id, status, customer_id, gym_location_id, followup_id, assigned_to
          FROM followup_recommendations
@@ -1130,9 +1092,7 @@ const confirmSentAndWait = async ({
       pic: picResult.rows[0] || null,
       membership,
       recommendations: recommendationRows,
-      lastConfirmedSendAt,
       hasConfirmedReply: followup.has_confirmed_reply === true,
-      now,
     });
     if (policyError) {
       await client.query('ROLLBACK');

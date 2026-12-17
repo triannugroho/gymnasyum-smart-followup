@@ -251,15 +251,6 @@ const findAllRecommendations = async (locationId) => {
        followupAssignee.role AS "followupAssigneeRole",
        followupAssignee.gym_location_id AS "followupAssigneeLocationId",
        recommendation.draft_message AS "draftMessage",
-       (SELECT MAX(sent.created_at)
-        FROM followup_events sent
-        WHERE sent.customer_id = customer.id
-          AND sent.gym_location_id = $1
-          AND sent.event_type = 'activity'
-          AND sent.channel = 'WhatsApp'
-          AND sent.result = ANY($2::text[])
-          AND NULLIF(BTRIM(sent.note), '') IS NOT NULL)
-         AS "lastConfirmedSendAt",
        recommendation.created_at AS "createdAt"
      FROM followup_recommendations recommendation
      JOIN customers customer ON customer.id = recommendation.customer_id
