@@ -23,7 +23,7 @@ import useI18n from '../../i18n/useI18n.js';
 
 const tabs = [
   'Semua',
-  'Perlu ditinjau',
+  'Verifikasi Balasan',
   'Riwayat',
 ];
 
@@ -77,8 +77,8 @@ const normalizePriority = (priority) => (
 
 const isFollowUpInTab = (member, tab) => {
   if (tab === 'Semua') return true;
-  if (tab === 'Perlu ditinjau') {
-    return member.recommendationStatus === 'pending';
+  if (tab === 'Verifikasi Balasan') {
+    return member.status === 'no_response' && member.hasConfirmedReply !== true;
   }
   return member.status === tab;
 };
@@ -136,11 +136,12 @@ function SPVFollowUps({
   const [historyError, setHistoryError] = useState('');
   const [savingActivity, setSavingActivity] = useState(false);
   const [savingReplyId, setSavingReplyId] = useState('');
-  const [activeTab, setActiveTab] = useState(() => (
-    new URLSearchParams(window.location.search).get('tab') === 'review'
-      ? 'Perlu ditinjau'
-      : 'Semua'
-  ));
+  const [activeTab, setActiveTab] = useState(() => {
+    const requestedTab = new URLSearchParams(window.location.search).get('tab');
+    return ['review', 'reply-verification'].includes(requestedTab)
+      ? 'Verifikasi Balasan'
+      : 'Semua';
+  });
   const [search, setSearch] = useState('');
 
   const loadSentMessages = useCallback(async () => {
@@ -509,6 +510,11 @@ function SPVFollowUps({
                 <article className="spv-sent-message-card" key={message.id}>
                   <div className="spv-sent-message-topline">
                     <strong>{getSentMessagePurposeLabel(message, t)}</strong>
+                    {message.hasConfirmedReply === true && (
+                        <span className="spv-sent-message-response-status">
+                          {t('Selesai · Sudah Dibalas')}
+                        </span>
+                      )}
                     <time dateTime={message.createdAt}>
                       {formatDateTime(message.createdAt, { timeZone: 'Asia/Jakarta' })} WIB
                     </time>
@@ -530,12 +536,15 @@ function SPVFollowUps({
             <div className="spv-followups-empty"><strong>{t('Memuat data follow-up...')}</strong></div>
           ) : filteredData.length > 0 ? (
             filteredData.map((member) => {
-              const sendBlockReason = getFollowupSendBlockReason(
-                member,
-                currentUserId,
-                currentUserRole,
-                currentUserLocationId,
-              );
+              const isWaitingForReply = member.status === 'no_response';
+              const sendBlockReason = isWaitingForReply
+                ? ''
+                : getFollowupSendBlockReason(
+                  member,
+                  currentUserId,
+                  currentUserRole,
+                  currentUserLocationId,
+                );
               return (
                 <article
                   className="spv-followup-row spv-member-followup-row spv-record-card"
@@ -555,7 +564,11 @@ function SPVFollowUps({
                         <span key={`${member.id}-membership-${index}`}>{line}</span>
                       ))}
                     </div>
-                    {sendBlockReason && (
+                    {isWaitingForReply ? (
+                      <small className="spv-followup-send-notice">
+                        {t('Menunggu verifikasi balasan WhatsApp dari member.')}
+                      </small>
+                    ) : sendBlockReason && (
                       <small className="spv-followup-send-notice">
                         {t(sendBlockReason)}
                       </small>
@@ -575,14 +588,27 @@ function SPVFollowUps({
                 </div>
 
                 <div className="spv-followup-row-actions spv-record-card__actions">
-                  <button
-                    type="button"
-                    className="spv-followup-send-button"
-                    disabled={!member.phone}
-                    onClick={() => setSelectedMessageMember(member)}
-                  >
-                    {t('Kirim Pesan')}
-                  </button>
+                  {isWaitingForReply ? (
+                    <button
+                      type="button"
+                      className="spv-followup-send-button"
+                      disabled={Boolean(savingReplyId)}
+                      onClick={() => handleConfirmReply(member)}
+                    >
+                      {savingReplyId === member.id
+                        ? t('Menyimpan...')
+                        : t('Sudah Dibalas')}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="spv-followup-send-button"
+                      disabled={!member.phone}
+                      onClick={() => setSelectedMessageMember(member)}
+                    >
+                      {t('Kirim Pesan')}
+                    </button>
+                  )}
                 </div>
                 </article>
               );
@@ -608,7 +634,7 @@ function SPVFollowUps({
             })
             : t('Menampilkan {{shown}} dari {{total}} follow-up', {
               shown: formatNumber(filteredData.length),
-              total: formatNumber(followUps.length),
+              total: formatNumber(getTabCount(activeTab)),
             })}
         </div>
 

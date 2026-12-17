@@ -1098,6 +1098,19 @@
   overflow-wrap: anywhere;
 }
 
+.spv-sent-message-response-status {
+  display: inline-flex;
+  width: fit-content;
+  padding: 4px 8px;
+  border: 1px solid var(--status-success-border);
+  border-radius: 999px;
+  background: var(--status-success-bg);
+  color: var(--status-success-text);
+  font-size: var(--gym-font-caption);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
 .spv-sent-message-meta,
 .spv-sent-message-card time {
   color: var(--text-secondary);

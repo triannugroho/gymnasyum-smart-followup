@@ -551,18 +551,43 @@ const findSentMessages = async (user) => {
        event.performed_by AS "performedById",
        actor.name AS "performedBy",
        event.pic_id AS "picId",
-       pic.name AS "picName"
+       pic.name AS "picName",
+       (confirmed_reply.id IS NOT NULL) AS "hasConfirmedReply"
      FROM followup_events event
      JOIN customers customer ON customer.id = event.customer_id
      LEFT JOIN users actor ON actor.id = event.performed_by
      LEFT JOIN users pic ON pic.id = event.pic_id
+     LEFT JOIN LATERAL (
+       SELECT reply.id
+       FROM followup_events reply
+       WHERE reply.followup_id = event.followup_id
+         AND reply.gym_location_id = $1
+         AND reply.event_type = 'status'
+         AND reply.new_status = 'completed'
+         AND reply.note = $3
+         AND reply.created_at >= event.created_at
+         AND NOT EXISTS (
+           SELECT 1
+           FROM followup_events later_sent
+           WHERE later_sent.followup_id = event.followup_id
+             AND later_sent.gym_location_id = $1
+             AND later_sent.event_type = 'activity'
+             AND later_sent.channel = 'WhatsApp'
+             AND later_sent.result = ANY($2::text[])
+             AND NULLIF(BTRIM(later_sent.note), '') IS NOT NULL
+             AND later_sent.created_at > event.created_at
+             AND later_sent.created_at <= reply.created_at
+         )
+       ORDER BY reply.created_at DESC, reply.id DESC
+       LIMIT 1
+     ) confirmed_reply ON event.followup_id IS NOT NULL
      WHERE event.gym_location_id = $1
        AND event.event_type = 'activity'
        AND event.channel = 'WhatsApp'
        AND event.result = ANY($2::text[])
        AND NULLIF(BTRIM(event.note), '') IS NOT NULL
      ORDER BY event.created_at DESC, event.id DESC`,
-    [user.gym_location_id, confirmedWhatsAppResults],
+    [user.gym_location_id, confirmedWhatsAppResults, confirmedReplyNote],
   );
 
   return result.rows;
