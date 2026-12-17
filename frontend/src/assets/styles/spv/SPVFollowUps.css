@@ -956,42 +956,102 @@
 }
 
 .spv-followups-list .spv-followup-row-actions,
-.spv-followups-panel > .spv-recommendation-row .spv-recommendation-actions {
+.spv-recommendations-list > .spv-recommendation-row .spv-recommendation-actions {
   align-items: stretch;
   margin-top: auto;
-  padding-top: 14px;
+  padding-top: 10px;
   border-top: 1px solid var(--border-color);
 }
 
-.spv-followups-panel > .spv-recommendation-row {
-  display: flex;
-  flex-direction: column;
+.spv-recommendations-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
   gap: 14px;
-  margin: 0 16px 14px;
-  padding: 18px;
+  padding: 0 16px 16px;
+}
+
+.spv-recommendations-list > .spv-recommendation-row {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 14px;
   border: 1px solid var(--border-color);
   border-radius: var(--gym-radius-md);
   background: var(--bg-card);
   box-shadow: var(--gym-shadow-soft);
 }
 
-.spv-followups-panel > .spv-recommendation-row .spv-member-identity {
-  justify-content: space-between;
+.spv-recommendations-list > .spv-recommendation-row .spv-member-identity {
   align-items: flex-start;
+  gap: 10px;
+  margin: 0;
 }
 
-.spv-followups-panel > .spv-recommendation-row .spv-member-identity-main {
+.spv-recommendations-list > .spv-recommendation-row .spv-member-identity-main {
   display: block;
+  flex: 1 1 auto;
 }
 
-.spv-followups-panel > .spv-recommendation-row .spv-recommendation-actions {
+.spv-recommendations-list > .spv-recommendation-row .spv-record-card__header {
+  margin-bottom: 0;
+}
+
+.spv-recommendations-list > .spv-recommendation-row .spv-record-card__title {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.spv-recommendations-list > .spv-recommendation-row .spv-record-card__badge {
+  margin-left: auto;
+  margin-top: 0;
+}
+
+.spv-recommendations-list .spv-followup-membership {
+  margin-top: 3px;
+}
+
+.spv-recommendations-list .spv-followup-membership span {
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+.spv-recommendations-list .spv-followup-field {
+  gap: 3px;
+  line-height: 1.35;
+}
+
+.spv-recommendations-list .spv-followup-field > span:not(.spv-priority-tag),
+.spv-recommendations-list .spv-followup-field > small {
+  margin: 0;
+  line-height: 1.35;
+}
+
+.spv-recommendations-list > .spv-recommendation-row .spv-recommendation-actions {
   flex-direction: row;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  gap: 8px;
 }
 
-.spv-followups-panel > .spv-recommendation-row .spv-recommendation-actions button {
+.spv-recommendations-list > .spv-recommendation-row .spv-recommendation-actions > button {
+  min-width: 0;
+  min-height: 36px;
   width: auto;
-  flex: 1 1 150px;
+  flex: 1 1 auto;
+  padding: 6px 3px;
+  font-size: 11px;
+  letter-spacing: -0.1px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.spv-recommendations-list > .spv-followups-empty {
+  grid-column: 1 / -1;
+  margin: 0;
 }
 
 .spv-sent-message-card {
@@ -1638,6 +1698,10 @@
 }
 
 @media (max-width: 1120px) {
+  .spv-recommendations-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .spv-recommendation-row {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -1689,6 +1753,20 @@
     align-items: stretch;
     gap: var(--gym-space-3);
     padding: var(--gym-space-4);
+  }
+
+  .spv-recommendations-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 0 12px 12px;
+  }
+
+  .spv-recommendations-list > .spv-recommendation-row {
+    padding: 12px;
+  }
+
+  .spv-recommendations-list > .spv-recommendation-row .spv-recommendation-actions > button {
+    min-height: 40px;
   }
 
   .spv-sent-message-card {

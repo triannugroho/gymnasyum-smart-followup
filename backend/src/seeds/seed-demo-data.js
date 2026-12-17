@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import pool from '../config/database.js';
 import RecommendationService from '../services/followups/services/recommendation-service.js';
+import { seedFollowupRecommendationFixtures } from './followup-recommendation-fixtures.js';
 import {
   getProvenanceContext,
   runWithProvenanceContext,
@@ -1218,6 +1219,7 @@ const seedDemoData = async () => {
 
     const customerIds = members.map((member) => member.id);
     await RecommendationService.generateRecommendations(client, customerIds);
+    await seedFollowupRecommendationFixtures(client);
     for (const index of followupMemberIndexes) {
       const member = members[index];
       await ensureFollowup(client, {

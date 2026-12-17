@@ -735,72 +735,78 @@ function SPVFollowUps({
             </p>
           </div>
         </div>
-        {recommendations.length ? recommendations.map((recommendation) => {
-          const modalFollowup = toFollowupModalDataFromRecommendation(recommendation);
-          const sendBlockReason = getFollowupSendBlockReason(
-            modalFollowup,
-            currentUserId,
-            currentUserRole,
-            currentUserLocationId,
-          );
-          return (
-          <article
-            className="spv-followup-row spv-recommendation-row spv-record-card"
-            key={recommendation.id}
-          >
-            <div className="spv-member-identity spv-record-card__header">
-              <div className="spv-member-avatar">
-                {(recommendation.customerName || '?').charAt(0).toUpperCase()}
-              </div>
-              <div className="spv-member-identity-main">
-                <strong className="spv-record-card__title">{recommendation.customerName}</strong>
-                <div className="spv-followup-membership">
-                  {getMembershipLines(
-                    recommendation.membershipPackage,
-                    recommendation.membershipClass,
-                    t,
-                  ).map((line, index) => (
-                    <span key={`${recommendation.id}-membership-${index}`}>{line}</span>
-                  ))}
+        <div className="spv-recommendations-list">
+          {recommendations.length ? recommendations.map((recommendation) => {
+            const modalFollowup = toFollowupModalDataFromRecommendation(recommendation);
+            const sendBlockReason = getFollowupSendBlockReason(
+              modalFollowup,
+              currentUserId,
+              currentUserRole,
+              currentUserLocationId,
+            );
+            return (
+              <article
+                className="spv-followup-row spv-recommendation-row spv-record-card"
+                key={recommendation.id}
+              >
+                <div className="spv-member-identity spv-record-card__header">
+                  <div className="spv-member-avatar">
+                    {(recommendation.customerName || '?').charAt(0).toUpperCase()}
+                  </div>
+                  <div className="spv-member-identity-main">
+                    <strong className="spv-record-card__title">
+                      {recommendation.customerName}
+                    </strong>
+                    <div className="spv-followup-membership">
+                      {getMembershipLines(
+                        recommendation.membershipPackage,
+                        recommendation.membershipClass,
+                        t,
+                      ).map((line, index) => (
+                        <span key={`${recommendation.id}-membership-${index}`}>
+                          {line}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <span className={`spv-priority-tag spv-record-card__badge ${
+                    getPriorityClass(recommendation.priority)
+                  }`}>
+                    {t(getPriorityLabel(recommendation.priority))}
+                  </span>
                 </div>
-              </div>
-              <span className={`spv-priority-tag spv-record-card__badge ${
-                getPriorityClass(recommendation.priority)
-              }`}>
-                {t(getPriorityLabel(recommendation.priority))}
-              </span>
+                <div className="spv-followup-field">
+                  <span className="spv-field-label">{t('Alasan dari data')}</span>
+                  <span>{translateReason(recommendation.reason)}</span>
+                  <small>{t(recommendation.recommendedAction)}</small>
+                </div>
+                <div className="spv-recommendation-actions spv-record-card__actions">
+                  <button
+                    type="button"
+                    className="spv-followup-review-button"
+                    onClick={() => setSelectedMessageMember(modalFollowup)}
+                    disabled={Boolean(sendBlockReason)}
+                    title={sendBlockReason ? t(sendBlockReason) : undefined}
+                  >
+                    {t('Kirim Pesan')}
+                  </button>
+                  <button
+                    type="button"
+                    className="spv-followup-send-button"
+                    disabled={reviewDataLoading}
+                    onClick={() => openRecommendationReview(recommendation)}
+                  >
+                    {t('Tinjau rekomendasi')}
+                  </button>
+                </div>
+              </article>
+            );
+          }) : (
+            <div className="spv-followups-empty">
+              <strong>{t('Belum ada rekomendasi yang menunggu tinjauan.')}</strong>
             </div>
-            <div className="spv-followup-field">
-              <span className="spv-field-label">{t('Alasan dari data')}</span>
-              <span>{translateReason(recommendation.reason)}</span>
-              <small>{t(recommendation.recommendedAction)}</small>
-            </div>
-            <div className="spv-recommendation-actions spv-record-card__actions">
-              <button
-                type="button"
-                className="spv-followup-review-button"
-                onClick={() => setSelectedMessageMember(modalFollowup)}
-                disabled={Boolean(sendBlockReason)}
-                title={sendBlockReason ? t(sendBlockReason) : undefined}
-              >
-                {t('Kirim Pesan')}
-              </button>
-              <button
-                type="button"
-                className="spv-followup-send-button"
-                disabled={reviewDataLoading}
-                onClick={() => openRecommendationReview(recommendation)}
-              >
-                {t('Tinjau rekomendasi')}
-              </button>
-            </div>
-          </article>
-          );
-        }) : (
-          <div className="spv-followups-empty">
-            <strong>{t('Belum ada rekomendasi yang menunggu tinjauan.')}</strong>
-          </div>
-        )}
+          )}
+        </div>
       </section>
       {selectedRecommendation && (
         <Modal

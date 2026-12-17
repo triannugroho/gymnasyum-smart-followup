@@ -18,6 +18,7 @@
     "test:portal:bootstrap": "node src/services/customers/services/portal-it-bootstrap.js",
     "demo:local:provision": "node scripts/provision-local-demo-logins.js",
     "seed:customer-portal:local": "node src/seeds/seed-customer-portal-accounts.js",
+    "seed:followup-recommendations:local": "node src/seeds/seed-local-followup-recommendations.js",
     "seed:admin": "node src/seeds/create-admin.js",
     "seed:demo": "node src/seeds/seed-demo-data.js",
     "reset:demo": "node src/seeds/reset-demo-data.js"
