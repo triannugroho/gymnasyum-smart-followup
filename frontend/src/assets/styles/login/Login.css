@@ -146,6 +146,10 @@
   font-size: 14px;
 }
 
+.form-group select {
+  padding-right: 40px;
+}
+
 .form-group input:focus,
 .form-group select:focus {
   border-color: var(--login-accent);

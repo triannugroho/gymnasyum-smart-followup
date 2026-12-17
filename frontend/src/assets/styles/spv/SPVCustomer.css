@@ -379,7 +379,7 @@
 .spv-customer-modal select,
 .spv-customer-modal textarea {
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   box-sizing: border-box;
   padding: 10px;
   border: 1px solid var(--border-color);
@@ -390,6 +390,10 @@
   color-scheme: light;
   font-family: inherit;
   font-size: inherit;
+}
+
+.spv-customer-modal select {
+  padding-right: 40px;
 }
 
 .spv-customer-modal textarea {

@@ -71,7 +71,6 @@
 
 .followup-member-status select,
 .followup-member-status button {
-  min-height: 36px;
   padding: 8px 10px;
   border: 1px solid var(--border-color);
   border-radius: 8px;
@@ -79,6 +78,15 @@
   color: var(--text-primary);
   font: inherit;
   font-size: var(--gym-font-caption);
+}
+
+.followup-member-status select {
+  min-height: 44px;
+  padding-right: 40px;
+}
+
+.followup-member-status button {
+  min-height: 36px;
 }
 
 .followup-member-status button {
@@ -134,10 +142,14 @@
 }
 
 .followup-message-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+}
+
+.followup-message-heading > div {
+  grid-column: 1 / -1;
+  min-width: 0;
 }
 
 .followup-message-heading span {
@@ -146,8 +158,8 @@
 
 .followup-message-heading label {
   display: flex;
-  min-width: 115px;
-  flex: 1;
+  min-width: 0;
+  width: 100%;
   flex-direction: column;
   gap: 5px;
 }
@@ -162,8 +174,9 @@
 }
 
 .followup-message-heading select {
-  min-width: 115px;
-  padding: 8px;
+  min-width: min(100%, 12rem);
+  min-height: 44px;
+  padding: 8px 40px 8px 12px;
 }
 
 .followup-message-assistant textarea {
@@ -195,8 +208,8 @@
 }
 
 .followup-reminder-assignment select {
-  min-height: 38px;
-  padding: 8px 10px;
+  min-height: 44px;
+  padding: 8px 40px 8px 10px;
   border: 1px solid var(--border-color);
   border-radius: 8px;
   background: var(--bg-primary);
@@ -381,7 +394,11 @@
   }
 
   .followup-message-heading {
-    flex-direction: column;
+    grid-template-columns: 1fr;
+  }
+
+  .followup-message-heading > div {
+    grid-column: auto;
   }
 
   .followup-message-heading label,

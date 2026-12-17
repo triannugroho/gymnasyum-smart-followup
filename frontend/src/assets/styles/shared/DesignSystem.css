@@ -280,6 +280,16 @@ textarea {
   font: inherit;
 }
 
+select {
+  box-sizing: border-box;
+  min-width: min(100%, 12rem);
+  min-height: 44px;
+  max-width: 100%;
+  padding-right: 40px;
+  line-height: 1.35;
+  field-sizing: content;
+}
+
 body {
   font-family: var(--gym-font-family);
   color: var(--text-primary);

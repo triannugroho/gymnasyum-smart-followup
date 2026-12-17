@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createDraftGeneratorService } from './draft-generator-service.js';
+import {
+  createDraftGeneratorService,
+  readConfiguration,
+} from './draft-generator-service.js';
 
 const purposes = [
   'promo',
@@ -9,6 +12,12 @@ const purposes = [
   'reactivation',
 ];
 const tones = ['friendly', 'formal', 'persuasive', 'concise'];
+
+test('defaults to the configured 3.5 Flash Lite model', () => {
+  const configuration = readConfiguration({});
+  assert.equal(configuration.model, 'gemini-3.5-flash-lite');
+  assert.equal(configuration.provider, '');
+});
 
 test('local fallback varies across purpose and tone and changes on regeneration', async () => {
   const service = createDraftGeneratorService({
@@ -92,9 +101,116 @@ test('Gemini receives generic purpose and tone only, then localizes member conte
   assert.match(requestUrl, /models\/gemini-3\.5-flash-lite:generateContent/);
   assert.doesNotMatch(requestUrl, /key=/i);
   assert.equal(requestOptions.headers['x-goog-api-key'], 'test-key-not-a-secret');
+  const generationConfig = JSON.parse(requestBody).generationConfig;
+  assert.equal('frequencyPenalty' in generationConfig, false);
+  assert.equal('presencePenalty' in generationConfig, false);
   assert.match(result.draft, /Raka/);
   assert.match(result.draft, /Strength Club/);
   assert.doesNotMatch(requestBody, /Raka Pratama|6281234567890|raka@example\.test/);
+});
+
+test('retries transient errors twice per model before trying free-tier fallbacks', async () => {
+  const requestedModels = [];
+  const retryDelays = [];
+  const service = createDraftGeneratorService({
+    getConfiguration: () => ({
+      apiKey: 'test-key-not-a-secret',
+      model: 'gemini-3.5-flash-lite',
+    }),
+    random: () => 0.5,
+    sleep: async (delayMs) => retryDelays.push(delayMs),
+    logger: { warn: () => {} },
+    fetchImpl: async (url) => {
+      const model = url.split('/models/')[1].split(':')[0];
+      requestedModels.push(model);
+      if (model === 'gemini-3.5-flash-lite') {
+        return {
+          ok: false,
+          status: 429,
+          json: async () => ({
+            error: { status: 'RESOURCE_EXHAUSTED', message: 'Temporary quota pressure.' },
+          }),
+        };
+      }
+      if (model === 'gemini-2.5-flash-lite') {
+        return {
+          ok: false,
+          status: 503,
+          json: async () => ({
+            error: { status: 'UNAVAILABLE', message: 'High demand.' },
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          candidates: [{
+            content: {
+              parts: [{ text: JSON.stringify({
+                message: 'Kami siap membantu Anda membahas pilihan latihan yang sesuai.',
+              }) }],
+            },
+          }],
+        }),
+      };
+    },
+  });
+
+  const result = await service.generateFollowupDraft({
+    purpose: 'session_followup',
+    tone: 'friendly',
+  });
+
+  assert.equal(result.status, 'generated');
+  assert.equal(result.provider, 'gemini');
+  assert.equal(result.model, 'gemini-3.8-flash');
+  assert.deepEqual(requestedModels, [
+    'gemini-3.5-flash-lite',
+    'gemini-3.5-flash-lite',
+    'gemini-3.5-flash-lite',
+    'gemini-2.5-flash-lite',
+    'gemini-2.5-flash-lite',
+    'gemini-2.5-flash-lite',
+    'gemini-3.8-flash',
+  ]);
+  assert.deepEqual(retryDelays, [900, 900, 900, 900]);
+});
+
+test('uses the local template only after retrying every configured model', async () => {
+  const attempts = new Map();
+  const service = createDraftGeneratorService({
+    getConfiguration: () => ({
+      apiKey: 'test-key-not-a-secret',
+      model: 'gemini-3.5-flash-lite',
+    }),
+    random: () => 0,
+    sleep: async () => {},
+    logger: { warn: () => {} },
+    fetchImpl: async (url) => {
+      const model = url.split('/models/')[1].split(':')[0];
+      attempts.set(model, (attempts.get(model) || 0) + 1);
+      return {
+        ok: false,
+        status: 503,
+        json: async () => ({
+          error: { status: 'UNAVAILABLE', message: 'High demand.' },
+        }),
+      };
+    },
+  });
+
+  const result = await service.generateFollowupDraft({
+    purpose: 'membership_reminder',
+    tone: 'formal',
+  });
+
+  assert.equal(result.provider, 'local_template');
+  assert.equal(result.fallbackReason.code, 'http_503');
+  assert.deepEqual([...attempts.entries()], [
+    ['gemini-3.5-flash-lite', 3],
+    ['gemini-2.5-flash-lite', 3],
+    ['gemini-3.8-flash', 3],
+  ]);
 });
 
 test('Gemini failures use a contextual local fallback', async () => {

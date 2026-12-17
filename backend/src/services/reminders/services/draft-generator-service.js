@@ -2,6 +2,9 @@ const geminiApiUrl = 'https://generativelanguage.googleapis.com/v1beta/models';
 const promptVersion = 'gymnasium-followup-draft-v2';
 const localTemplateVersion = 'followup-purpose-tone-template-v2';
 const defaultGeminiModel = 'gemini-3.5-flash-lite';
+const fallbackGeminiModels = ['gemini-2.5-flash-lite', 'gemini-3.8-flash'];
+const transientGeminiStatuses = new Set([429, 503]);
+const maxGeminiRetries = 2;
 const purposes = new Set([
   'promo',
   'membership_reminder',
@@ -172,10 +175,10 @@ const fallbackTemplates = {
   },
 };
 
-const readConfiguration = () => ({
-  provider: process.env.GEMINI_API_KEY?.trim() ? 'gemini' : '',
-  apiKey: process.env.GEMINI_API_KEY?.trim() || '',
-  model: process.env.GEMINI_MODEL?.trim() || defaultGeminiModel,
+const readConfiguration = (environment = process.env) => ({
+  provider: environment.GEMINI_API_KEY?.trim() ? 'gemini' : '',
+  apiKey: environment.GEMINI_API_KEY?.trim() || '',
+  model: environment.GEMINI_MODEL?.trim() || defaultGeminiModel,
 });
 
 const normalizePurpose = (context) => (
@@ -361,15 +364,17 @@ const createDraftGeneratorService = ({
   getConfiguration = readConfiguration,
   fetchImpl = globalThis.fetch,
   timeoutMs = 30000,
+  sleep = (delayMs) => new Promise((resolve) => setTimeout(resolve, delayMs)),
+  random = Math.random,
   logger = console,
 } = {}) => {
-  const createFallback = (context, configuration, code, message) => {
+  const createFallback = (context, configuration, code, message, model = configuration.model) => {
     const reason = {
       code,
       message: redactProviderMessage(message, configuration.apiKey) || code,
     };
     logger.warn?.(
-      `[followup-draft] Gemini fallback: ${reason.code}; model=${configuration.model}; ${reason.message}`,
+      `[followup-draft] Gemini fallback: ${reason.code}; model=${model}; ${reason.message}`,
     );
     return {
       ...buildContextualFallback(context),
@@ -418,138 +423,181 @@ const createDraftGeneratorService = ({
       );
     }
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const response = await fetchImpl(
-        `${geminiApiUrl}/${configuration.model}:generateContent`,
-        {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            'x-goog-api-key': configuration.apiKey,
-          },
-          body: JSON.stringify({
-            systemInstruction: {
-              parts: [{
-                text: 'Tulis isi pesan berdasarkan instruksi generik saja. Data anggota ditambahkan secara lokal dan tidak dikirim ke model.',
-              }],
-            },
-            contents: [{
-              role: 'user',
-              parts: [{ text: buildPrompt(purpose, tone) }],
-            }],
-            generationConfig: {
-              temperature: 0.9,
-              topP: 0.95,
-              maxOutputTokens: 180,
-              responseMimeType: 'application/json',
-              responseSchema: {
-                type: 'OBJECT',
-                properties: { message: { type: 'STRING' } },
-                required: ['message'],
-                propertyOrdering: ['message'],
-              },
-            },
-          }),
-          signal: controller.signal,
+    const models = [configuration.model, ...fallbackGeminiModels]
+      .filter((model, index, availableModels) => (
+        typeof model === 'string'
+        && model.trim()
+        && availableModels.indexOf(model) === index
+      ));
+    const requestBody = JSON.stringify({
+      systemInstruction: {
+        parts: [{
+          text: 'Tulis isi pesan berdasarkan instruksi generik saja. Data anggota ditambahkan secara lokal dan tidak dikirim ke model.',
+        }],
+      },
+      contents: [{
+        role: 'user',
+        parts: [{ text: buildPrompt(purpose, tone) }],
+      }],
+      generationConfig: {
+        temperature: 0.9,
+        topP: 0.95,
+        maxOutputTokens: 180,
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: 'OBJECT',
+          properties: { message: { type: 'STRING' } },
+          required: ['message'],
+          propertyOrdering: ['message'],
         },
-      );
+      },
+    });
+    let lastTransientFailure = null;
 
-      let payload;
-      try {
-        payload = await response.json();
-      } catch {
-        const code = response.ok ? 'invalid_json_response' : `http_${response.status}`;
-        const message = response.ok
-          ? 'Gemini returned an unreadable JSON response.'
-          : `Gemini returned HTTP ${response.status} without a readable error body.`;
-        return createFallback(normalizedContext, configuration, code, message);
-      }
+    for (const model of models) {
+      let tryNextModel = false;
+      for (let attempt = 0; attempt <= maxGeminiRetries; attempt += 1) {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), timeoutMs);
+        let response;
+        let payload;
+        try {
+          response = await fetchImpl(
+            `${geminiApiUrl}/${model}:generateContent`,
+            {
+              method: 'POST',
+              headers: {
+                'content-type': 'application/json',
+                'x-goog-api-key': configuration.apiKey,
+              },
+              body: requestBody,
+              signal: controller.signal,
+            },
+          );
+          try {
+            payload = await response.json();
+          } catch {
+            payload = null;
+          }
+        } catch {
+          const timedOut = controller.signal.aborted;
+          return createFallback(
+            normalizedContext,
+            configuration,
+            timedOut ? 'request_timeout' : 'network_error',
+            timedOut
+              ? `Gemini request timed out after ${timeoutMs} ms.`
+              : 'Gemini request failed before a response was received.',
+            model,
+          );
+        } finally {
+          clearTimeout(timeout);
+        }
 
-      if (!response.ok) {
-        const providerStatus = typeof payload?.error?.status === 'string'
-          ? ` (${payload.error.status})`
-          : '';
-        const providerMessage = redactProviderMessage(
-          payload?.error?.message,
-          configuration.apiKey,
-        );
-        return createFallback(
-          normalizedContext,
-          configuration,
-          `http_${response.status}`,
-          `Gemini returned HTTP ${response.status}${providerStatus}${providerMessage
+        if (!response.ok) {
+          const providerStatus = typeof payload?.error?.status === 'string'
+            ? ` (${payload.error.status})`
+            : '';
+          const providerMessage = redactProviderMessage(
+            payload?.error?.message,
+            configuration.apiKey,
+          );
+          const code = `http_${response.status}`;
+          const message = `Gemini returned HTTP ${response.status}${providerStatus}${providerMessage
             ? `: ${providerMessage}`
-            : '.'}`,
-        );
+            : '.'}`;
+
+          if (transientGeminiStatuses.has(response.status)) {
+            lastTransientFailure = { code, message, model };
+            if (attempt < maxGeminiRetries) {
+              const delayMs = Math.min(1200, 600 + Math.floor(random() * 601));
+              await sleep(delayMs);
+              continue;
+            }
+            tryNextModel = true;
+            break;
+          }
+          return createFallback(normalizedContext, configuration, code, message, model);
+        }
+
+        if (!payload) {
+          return createFallback(
+            normalizedContext,
+            configuration,
+            'invalid_json_response',
+            'Gemini returned an unreadable JSON response.',
+            model,
+          );
+        }
+
+        const message = extractGeminiMessage(payload);
+        if (!message) {
+          const blockReason = payload?.promptFeedback?.blockReason
+            || payload?.candidates?.[0]?.finishReason;
+          return createFallback(
+            normalizedContext,
+            configuration,
+            'empty_candidate',
+            blockReason
+              ? `Gemini returned no message (${blockReason}).`
+              : 'Gemini returned no usable message content.',
+            model,
+          );
+        }
+        if (!isValidDraft(message)) {
+          return createFallback(
+            normalizedContext,
+            configuration,
+            'draft_rejected',
+            'Gemini returned a message that failed content validation.',
+            model,
+          );
+        }
+
+        const customerName = safeContextValue(context.customerName);
+        const greeting = customerName
+          ? `Halo, ${customerName.split(' ')[0]}.`
+          : 'Halo, Kak.';
+        const contextualDraft = `${greeting} ${message.trim()} ${buildContextSentence(normalizedContext)}`;
+        if (!isValidContextualDraft(contextualDraft)) {
+          return createFallback(
+            normalizedContext,
+            configuration,
+            'contextual_draft_rejected',
+            'The generated message failed contextual validation.',
+            model,
+          );
+        }
+        if (contextualDraft.trim() === context.previousDraft?.trim()) {
+          return createFallback(
+            normalizedContext,
+            configuration,
+            'duplicate_draft',
+            'Gemini returned the same draft as before.',
+            model,
+          );
+        }
+
+        return {
+          status: 'generated',
+          available: true,
+          draft: contextualDraft,
+          provider: 'gemini',
+          model,
+          promptVersion,
+        };
       }
 
-      const message = extractGeminiMessage(payload);
-      if (!message) {
-        const blockReason = payload?.promptFeedback?.blockReason
-          || payload?.candidates?.[0]?.finishReason;
-        return createFallback(
-          normalizedContext,
-          configuration,
-          'empty_candidate',
-          blockReason
-            ? `Gemini returned no message (${blockReason}).`
-            : 'Gemini returned no usable message content.',
-        );
-      }
-      if (!isValidDraft(message)) {
-        return createFallback(
-          normalizedContext,
-          configuration,
-          'draft_rejected',
-          'Gemini returned a message that failed content validation.',
-        );
-      }
-
-      const customerName = safeContextValue(context.customerName);
-      const greeting = customerName
-        ? `Halo, ${customerName.split(' ')[0]}.`
-        : 'Halo, Kak.';
-      const contextualDraft = `${greeting} ${message.trim()} ${buildContextSentence(normalizedContext)}`;
-      if (!isValidContextualDraft(contextualDraft)) {
-        return createFallback(
-          normalizedContext,
-          configuration,
-          'contextual_draft_rejected',
-          'The generated message failed contextual validation.',
-        );
-      }
-      if (contextualDraft.trim() === context.previousDraft?.trim()) {
-        return createFallback(
-          normalizedContext,
-          configuration,
-          'duplicate_draft',
-          'Gemini returned the same draft as before.',
-        );
-      }
-
-      return {
-        status: 'generated',
-        available: true,
-        draft: contextualDraft,
-        provider: 'gemini',
-        model: configuration.model,
-        promptVersion,
-      };
-    } catch {
-      const timedOut = controller.signal.aborted;
-      return createFallback(
-        normalizedContext,
-        configuration,
-        timedOut ? 'request_timeout' : 'network_error',
-        timedOut
-          ? `Gemini request timed out after ${timeoutMs} ms.`
-          : 'Gemini request failed before a response was received.',
-      );
-    } finally {
-      clearTimeout(timeout);
+      if (!tryNextModel) break;
     }
+
+    return createFallback(
+      normalizedContext,
+      configuration,
+      lastTransientFailure?.code || 'provider_unavailable',
+      lastTransientFailure?.message || 'All configured Gemini models are unavailable.',
+      lastTransientFailure?.model,
+    );
   };
 
   return {
@@ -564,6 +612,7 @@ const DraftGeneratorService = createDraftGeneratorService();
 export {
   buildContextualFallback,
   createDraftGeneratorService,
+  readConfiguration,
   isValidContextualDraft,
   isValidDraft,
   localTemplateVersion,

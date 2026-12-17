@@ -56,11 +56,9 @@
 
 .profile-dropdown-info strong {
   min-width: 0;
-  overflow: hidden;
+  overflow-wrap: anywhere;
   color: var(--text-primary);
   font-size: var(--gym-font-body);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .profile-dropdown-info span {
@@ -78,7 +76,7 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: 38px;
+  min-height: 44px;
   padding: 9px 10px;
   border: none;
   border-radius: 7px;
@@ -88,12 +86,6 @@
   white-space: nowrap;
   font-size: var(--gym-font-caption);
   cursor: pointer;
-}
-
-@media (max-width: 700px) {
-  .profile-dropdown-item {
-    min-height: 44px;
-  }
 }
 
 .profile-dropdown-item:hover {

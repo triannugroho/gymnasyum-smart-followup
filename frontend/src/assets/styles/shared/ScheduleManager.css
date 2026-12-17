@@ -113,7 +113,7 @@
 }
 
 .schedule-form-grid select {
-  padding-right: 36px;
+  padding-right: 40px;
   cursor: pointer;
 }
 
@@ -303,9 +303,9 @@
 }
 
 .schedule-date-time-fields select {
-  min-width: 0;
-  min-height: 36px;
-  padding: 6px 8px;
+  min-width: min(100%, 12rem);
+  min-height: 44px;
+  padding: 8px 40px 8px 10px;
   border: 1px solid var(--border-color);
   border-radius: 6px;
   background: var(--bg-input);
@@ -434,6 +434,11 @@
   font-size: var(--gym-font-caption);
   text-align: left;
   cursor: pointer;
+}
+
+.schedule-member-options > button > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .schedule-member-options > button:hover,

@@ -40,8 +40,8 @@
 
 .spv-report-period-select {
   width: 100%;
-  min-height: 42px;
-  padding: 8px 34px 8px 12px;
+  min-height: 44px;
+  padding: 8px 40px 8px 12px;
   border: 1px solid var(--border-color);
   border-radius: var(--gym-radius-sm);
   background: var(--bg-input);

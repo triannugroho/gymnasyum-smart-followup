@@ -595,6 +595,11 @@
   font-size: var(--gym-font-caption);
 }
 
+.spv-activity-form select {
+  min-height: 44px;
+  padding-right: 40px;
+}
+
 .spv-activity-form textarea {
   resize: vertical;
 }
@@ -736,6 +741,12 @@
   color: var(--text-primary);
   font: inherit;
   font-size: var(--gym-font-caption);
+}
+
+.spv-recommendation-row select {
+  min-width: min(100%, 12rem);
+  min-height: 44px;
+  padding-right: 40px;
 }
 
 .spv-recommendation-row textarea {
@@ -1420,6 +1431,11 @@
   font-weight: 400;
 }
 
+.spv-reminder-modal-field select {
+  padding-right: 40px;
+  min-width: min(100%, 12rem);
+}
+
 .spv-reminder-modal-field textarea {
   min-height: 110px;
   resize: vertical;
@@ -1532,6 +1548,11 @@
   color: var(--text-primary);
   font: inherit;
   font-weight: 400;
+}
+
+.spv-recommendation-modal-field select {
+  padding-right: 40px;
+  min-width: min(100%, 12rem);
 }
 
 .spv-recommendation-modal-field textarea {
@@ -1654,7 +1675,7 @@
 }
 
 .spv-recommendation-review-modal .spv-recommendation-modal-field select {
-  min-height: 46px;
+  min-height: 44px;
 }
 
 .spv-recommendation-review-modal .spv-recommendation-modal-field textarea {

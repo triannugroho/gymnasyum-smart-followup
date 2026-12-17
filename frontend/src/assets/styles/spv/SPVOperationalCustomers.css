@@ -82,6 +82,13 @@
   font: inherit;
 }
 
+.operational-customer-filters select,
+.operational-customer-form select {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding-right: 40px;
+}
+
 .operational-customer-filters input {
   width: min(36vw, 340px);
 }

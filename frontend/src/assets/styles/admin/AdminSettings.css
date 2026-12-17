@@ -171,6 +171,12 @@
   font-size: var(--gym-font-body);
 }
 
+.settings-field select,
+.account-controls select {
+  min-width: min(100%, 12rem);
+  padding-right: 40px;
+}
+
 .settings-field input:focus,
 .settings-field select:focus,
 .account-controls select:focus {
@@ -267,9 +273,9 @@
 
 .customer-account-search select {
   width: 100%;
-  min-width: 0;
+  min-width: min(100%, 12rem);
   min-height: 44px;
-  padding: 10px 12px;
+  padding: 10px 40px 10px 12px;
   border: 1px solid var(--border-color);
   border-radius: var(--gym-radius-sm);
   background: var(--bg-input);
@@ -668,9 +674,9 @@
 }
 
 .pending-location-item__action select {
-  min-height: 40px;
+  min-height: 44px;
   max-width: 260px;
-  padding: 8px 10px;
+  padding: 8px 40px 8px 10px;
   color: var(--text-primary);
   background: var(--bg-input);
   border: 1px solid var(--border-color);
