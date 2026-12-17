@@ -1,7 +1,7 @@
 const geminiApiUrl = 'https://generativelanguage.googleapis.com/v1beta/models';
 const promptVersion = 'gymnasium-followup-draft-v2';
 const localTemplateVersion = 'followup-purpose-tone-template-v2';
-const defaultGeminiModel = 'gemini-2.5-flash';
+const defaultGeminiModel = 'gemini-3.5-flash-lite';
 const purposes = new Set([
   'promo',
   'membership_reminder',

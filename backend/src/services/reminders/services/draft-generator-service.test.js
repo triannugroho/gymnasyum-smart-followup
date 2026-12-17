@@ -56,7 +56,7 @@ test('Gemini receives generic purpose and tone only, then localizes member conte
   const service = createDraftGeneratorService({
     getConfiguration: () => ({
       apiKey: 'test-key-not-a-secret',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
     }),
     fetchImpl: async (url, options) => {
       requestUrl = url;
@@ -89,7 +89,7 @@ test('Gemini receives generic purpose and tone only, then localizes member conte
 
   assert.equal(result.status, 'generated');
   assert.equal(result.provider, 'gemini');
-  assert.match(requestUrl, /models\/gemini-2\.5-flash:generateContent/);
+  assert.match(requestUrl, /models\/gemini-3\.5-flash-lite:generateContent/);
   assert.doesNotMatch(requestUrl, /key=/i);
   assert.equal(requestOptions.headers['x-goog-api-key'], 'test-key-not-a-secret');
   assert.match(result.draft, /Raka/);
@@ -102,7 +102,7 @@ test('Gemini failures use a contextual local fallback', async () => {
   const service = createDraftGeneratorService({
     getConfiguration: () => ({
       apiKey: 'test-key-not-a-secret',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
     }),
     fetchImpl: async () => {
       throw new Error('simulated provider failure');
@@ -132,7 +132,7 @@ test('Gemini HTTP errors return a safe reason and never log the API key', async 
   const service = createDraftGeneratorService({
     getConfiguration: () => ({
       apiKey,
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
     }),
     fetchImpl: async () => ({
       ok: false,
