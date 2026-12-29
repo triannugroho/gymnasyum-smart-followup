@@ -200,7 +200,7 @@ function Login({ onLogin,
                     onClick={onRegister}
                     disabled={isLoading}
                   >
-                    {t('Daftar dengan kode portal')}
+                    {t('Daftar akun')}
                   </button>
                 </p>
               </>

@@ -119,6 +119,7 @@ const en = {
   'Keluar dari akun': 'Sign out',
   'Belum punya akun?': 'Don’t have an account?',
   'Daftar sekarang': 'Register now',
+  'Daftar akun': 'Create account',
   'Daftar akun Customer': 'Create a Customer account',
   'Akun Customer': 'Customer accounts',
   'AKUN CUSTOMER TERDAFTAR': 'REGISTERED CUSTOMER ACCOUNTS',
