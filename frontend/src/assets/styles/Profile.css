@@ -514,8 +514,8 @@ img.profile-photo {
   }
 
   .profile-field input {
-    min-height: 44px;
-    font-size: 16px;
+    min-height: 38px;
+    font-size: 14px;
   }
 
   .profile-card-footer button,

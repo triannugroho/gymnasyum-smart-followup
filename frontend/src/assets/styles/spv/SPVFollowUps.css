@@ -740,7 +740,9 @@
 }
 
 .spv-activity-form select {
-  min-height: 44px;
+  min-height: 38px;
+  padding-top: 6px;
+  padding-bottom: 6px;
   padding-right: 40px;
 }
 
@@ -889,7 +891,9 @@
 
 .spv-recommendation-row select {
   min-width: min(100%, 12rem);
-  min-height: 44px;
+  min-height: 38px;
+  padding-top: 6px;
+  padding-bottom: 6px;
   padding-right: 40px;
 }
 
@@ -1198,7 +1202,7 @@
   width: auto;
   flex: 1 1 auto;
   padding: 6px 3px;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: -0.1px;
   line-height: 1.2;
   white-space: nowrap;
@@ -1849,7 +1853,9 @@
 }
 
 .spv-recommendation-review-modal .spv-recommendation-modal-field select {
-  min-height: 44px;
+  min-height: 38px;
+  padding-top: 6px;
+  padding-bottom: 6px;
 }
 
 .spv-recommendation-review-modal .spv-recommendation-modal-field textarea {

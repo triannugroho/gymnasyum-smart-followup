@@ -81,8 +81,8 @@
 }
 
 .followup-member-status select {
-  min-height: 44px;
-  padding-right: 40px;
+  min-height: 38px;
+  padding: 6px 40px 6px 10px;
 }
 
 .followup-member-status button {
@@ -175,8 +175,8 @@
 
 .followup-message-heading select {
   min-width: min(100%, 12rem);
-  min-height: 44px;
-  padding: 8px 40px 8px 12px;
+  min-height: 38px;
+  padding: 6px 40px 6px 12px;
 }
 
 .followup-message-assistant textarea {
@@ -208,8 +208,8 @@
 }
 
 .followup-reminder-assignment select {
-  min-height: 44px;
-  padding: 8px 40px 8px 10px;
+  min-height: 38px;
+  padding: 6px 40px 6px 10px;
   border: 1px solid var(--border-color);
   border-radius: 8px;
   background: var(--bg-primary);

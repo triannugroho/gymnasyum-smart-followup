@@ -93,8 +93,8 @@
 .schedule-form-grid textarea {
   box-sizing: border-box;
   width: 100%;
-  min-height: 44px;
-  padding: 10px 12px;
+  min-height: 38px;
+  padding: 6px 12px;
   border: 1px solid var(--border-color);
   border-radius: var(--gym-radius-sm);
   background: var(--bg-input);
@@ -304,8 +304,8 @@
 
 .schedule-date-time-fields select {
   min-width: min(100%, 12rem);
-  min-height: 44px;
-  padding: 8px 40px 8px 10px;
+  min-height: 38px;
+  padding: 6px 40px 6px 10px;
   border: 1px solid var(--border-color);
   border-radius: 6px;
   background: var(--bg-input);

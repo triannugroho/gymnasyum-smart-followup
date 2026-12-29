@@ -147,7 +147,7 @@
 .customer-dashboard__detail-card h3 {
   margin: 0;
   color: var(--text-primary);
-  font-size: 1rem;
+  font-size: var(--gym-font-card);
 }
 
 .customer-dashboard__detail-card p,
@@ -169,7 +169,7 @@
 
 .customer-dashboard__detail-card dt {
   color: var(--text-secondary);
-  font-size: 0.875rem;
+  font-size: var(--gym-font-label);
 }
 
 .customer-dashboard__detail-card dd {
@@ -479,7 +479,7 @@
 
 .customer-dashboard__confirmation strong {
   color: var(--text-primary);
-  font-size: 1.05rem;
+  font-size: 16px;
 }
 
 .customer-dashboard__confirmation small {

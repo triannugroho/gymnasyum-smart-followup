@@ -80,9 +80,9 @@
 .schedule-master-form-controls input {
   box-sizing: border-box;
   min-width: min(260px, 100%);
-  min-height: 44px;
+  min-height: 38px;
   flex: 1 1 260px;
-  padding: 10px 12px;
+  padding: 6px 12px;
   border: 1px solid var(--border-color);
   border-radius: var(--gym-radius-sm);
   background: var(--bg-input);
@@ -104,8 +104,8 @@
 
 .schedule-master-form-controls select {
   box-sizing: border-box;
-  min-height: 44px;
-  padding: 10px 40px 10px 12px;
+  min-height: 38px;
+  padding: 6px 40px 6px 12px;
   border: 1px solid var(--border-color);
   border-radius: var(--gym-radius-sm);
   background: var(--bg-input);

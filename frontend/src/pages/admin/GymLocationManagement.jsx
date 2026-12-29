@@ -598,9 +598,9 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
   return (
     <section className="settings-card location-management">
       <div className="settings-card-heading">
-        <h2>{t('Cabang dan pemetaan data')}</h2>
+        <h2>{t('Manajemen cabang & master data')}</h2>
         <p>
-          {t('Atur cabang operasional dan ketersediaan master bersama. Data lama yang belum dipetakan tetap tersimpan sampai Admin mengonfirmasi pemetaan.')}
+          {t('Kelola cabang operasional serta paket, kelas, dan trainer yang tersedia di setiap cabang.')}
         </p>
       </div>
 
@@ -1048,7 +1048,7 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
         ) : pendingMasterAction?.type === 'restore' ? (
           <p className="account-description">
             {t(
-              'Master "{{name}}" akan dipulihkan dan kembali tersedia untuk pemetaan.',
+              'Master "{{name}}" akan dipulihkan dan kembali tersedia di cabang ini.',
               { name: pendingMasterAction.item.name },
             )}
           </p>

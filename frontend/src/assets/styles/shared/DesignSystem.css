@@ -1,16 +1,16 @@
 :root {
-  --gym-font-family: Inter, "Segoe UI", Arial, sans-serif;
-  --gym-font-base: 13px;
+  --gym-font-family: Inter, "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --gym-font-base: 14px;
   --gym-font-body: var(--gym-font-base);
-  --gym-font-button: var(--gym-font-base);
-  --gym-font-table: var(--gym-font-base);
-  --gym-font-sidebar: var(--gym-font-base);
-  --gym-font-page-title: 22px;
+  --gym-font-button: 13.5px;
+  --gym-font-table: 13.5px;
+  --gym-font-sidebar: 13px;
+  --gym-font-page-title: 21px;
   --gym-font-stat: var(--gym-font-page-title);
-  --gym-font-section: 17px;
+  --gym-font-section: 16px;
   --gym-font-card: 15px;
-  --gym-font-label: 12px;
-  --gym-font-caption: var(--gym-font-label);
+  --gym-font-label: 13px;
+  --gym-font-caption: 12px;
   --gym-font-table-heading: var(--gym-font-label);
   --gym-font-subheading: var(--gym-font-card);
   --gym-font-mobile-topbar: clamp(12px, 3.8vw, 15px);
@@ -25,7 +25,9 @@
   .spv-layout,
   .spv-layout *,
   .staff-layout,
-  .staff-layout *
+  .staff-layout *,
+  .customer-layout,
+  .customer-layout *
 ) {
   transition-property: background-color, border-color, color, outline-color, box-shadow;
   transition-duration: 180ms;
@@ -50,14 +52,17 @@
   .spv-layout,
   .spv-layout *,
   .staff-layout,
-  .staff-layout * {
+  .staff-layout *,
+  .customer-layout,
+  .customer-layout * {
     transition-duration: 0.01ms !important;
   }
 }
 
 .admin-layout,
 .spv-layout,
-.staff-layout {
+.staff-layout,
+.customer-layout {
   color: var(--text-primary);
   font-family: var(--gym-font-family);
   font-size: var(--gym-font-base);
@@ -283,9 +288,9 @@ textarea {
 select {
   box-sizing: border-box;
   min-width: min(100%, 12rem);
-  min-height: 44px;
+  min-height: 38px;
   max-width: 100%;
-  padding-right: 40px;
+  padding-right: 32px;
   line-height: 1.35;
   field-sizing: content;
 }
@@ -314,8 +319,8 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid var(--accent-color, var(--gym-accent-bright));
-  outline-offset: 2px;
+  outline: 2px solid color-mix(in srgb, var(--accent-color, var(--gym-accent-bright)) 48%, transparent);
+  outline-offset: 1px;
 }
 
 [class*="table-wrapper"] {
@@ -491,7 +496,8 @@ select option {
 @media (max-width: 760px) {
   .admin-layout,
   .spv-layout,
-  .staff-layout {
+  .staff-layout,
+  .customer-layout {
     height: 100dvh;
     min-height: 100dvh;
     flex-direction: column;
@@ -1119,4 +1125,141 @@ select option {
     align-items: flex-start;
     flex-wrap: wrap;
   }
+}
+
+:is(.admin-layout, .spv-layout, .staff-layout, .customer-layout) :is(
+  .admin-content,
+  .spv-content,
+  .staff-content,
+  .customer-content
+) {
+  font-size: var(--gym-font-body);
+}
+
+:is(.admin-layout, .spv-layout, .staff-layout, .customer-layout) :is(
+  .admin-content,
+  .spv-content,
+  .staff-content,
+  .customer-content
+) :is(button, input, select, textarea) {
+  font-size: var(--gym-font-body);
+}
+
+:is(.admin-layout, .spv-layout, .staff-layout, .customer-layout) :is(
+  .admin-content,
+  .spv-content,
+  .staff-content,
+  .customer-content
+) :is(label, .settings-field > span) {
+  color: var(--text-primary);
+  font-size: var(--gym-font-label);
+  font-weight: 500;
+}
+
+:is(.admin-layout, .spv-layout, .staff-layout, .customer-layout) :is(
+  .admin-content,
+  .spv-content,
+  .staff-content,
+  .customer-content
+) :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+  select
+) {
+  box-sizing: border-box;
+  height: 38px;
+  min-height: 38px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+:is(.admin-layout, .spv-layout, .staff-layout, .customer-layout) :is(
+  .admin-content,
+  .spv-content,
+  .staff-content,
+  .customer-content
+) :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+  select,
+  textarea
+)::placeholder {
+  color: color-mix(in srgb, var(--text-secondary) 78%, var(--bg-input));
+}
+
+:is(.admin-layout, .spv-layout, .staff-layout, .customer-layout) :is(
+  .admin-content,
+  .spv-content,
+  .staff-content,
+  .customer-content
+) :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+  select,
+  textarea
+):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent-color) 42%, transparent);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-color) 9%, transparent);
+}
+
+:is(.admin-layout, .spv-layout, .staff-layout, .customer-layout) :is(
+  .admin-content,
+  .spv-content,
+  .staff-content,
+  .customer-content
+) h1,
+.login-page h1 {
+  font-size: var(--gym-font-page-title);
+  font-weight: 600;
+}
+
+:is(.admin-layout, .spv-layout, .staff-layout, .customer-layout) :is(
+  .admin-content,
+  .spv-content,
+  .staff-content,
+  .customer-content
+) h2 {
+  font-size: var(--gym-font-section);
+  font-weight: 600;
+}
+
+:is(.admin-layout, .spv-layout, .staff-layout, .customer-layout) :is(
+  .admin-content,
+  .spv-content,
+  .staff-content,
+  .customer-content
+) h3,
+.login-page h2,
+.login-page h3 {
+  font-size: var(--gym-font-card);
+  font-weight: 600;
+}
+
+:is(.admin-layout, .spv-layout, .staff-layout, .customer-layout) :is(
+  .admin-content,
+  .spv-content,
+  .staff-content,
+  .customer-content
+) h4,
+.login-page h4 {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+:is(.admin-layout, .spv-layout, .staff-layout, .customer-layout) :is(
+  .admin-content,
+  .spv-content,
+  .staff-content,
+  .customer-content
+) :is(h1, h2, h3, h4),
+.login-page :is(h1, h2, h3, h4) {
+  line-height: 1.3;
+}
+
+.login-page {
+  font-size: var(--gym-font-body);
+}
+
+.login-page :is(label, .form-group label) {
+  color: var(--login-text);
+  font-size: var(--gym-font-label);
+  font-weight: 500;
 }
