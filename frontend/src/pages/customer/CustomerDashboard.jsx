@@ -327,7 +327,13 @@ function CustomerDashboard() {
                         </div>
                         <div>
                           <dt>{t('Sisa sesi')}</dt>
-                          <dd>{t('Belum tersedia untuk paket ini.')}</dd>
+                          <dd>
+                            {Number.isFinite(membership.remainingSessions)
+                              ? t('{{count}} sesi tersisa', {
+                                count: formatNumber(membership.remainingSessions),
+                              })
+                              : t('Belum tersedia untuk paket ini.')}
+                          </dd>
                         </div>
                       </dl>
                     </article>

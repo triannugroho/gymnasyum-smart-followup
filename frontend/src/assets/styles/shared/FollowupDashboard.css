@@ -90,6 +90,21 @@
   background:
     linear-gradient(145deg, color-mix(in srgb, var(--accent-color) 5%, var(--bg-card)), var(--bg-card) 72%);
   box-shadow: var(--gym-shadow-soft);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, transform 150ms ease;
+}
+
+.followup-dashboard-stat:hover {
+  border-color: color-mix(in srgb, var(--accent-color) 45%, var(--border-color));
+  transform: translateY(-1px);
+}
+
+.followup-dashboard-stat:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
 }
 
 .followup-dashboard-stat .dashboard-metric-header > span:first-child {

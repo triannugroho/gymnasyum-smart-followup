@@ -159,6 +159,9 @@ const serializeMembership = (membership) => ({
   contactPermission: membership.contactPermission,
   status: membership.status,
   isCurrent: membership.isCurrent,
+  remainingSessions: membership.sessionQuota == null
+    ? null
+    : Math.max(membership.sessionQuota - membership.usedSessions, 0),
 });
 
 const serializeDashboard = (dashboard) => {

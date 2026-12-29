@@ -384,25 +384,6 @@ export const restoreScheduleMaster = (resource, id) =>
     { method: 'PATCH' },
   );
 
-export const mapMembershipPackageToLocation = (
-  locationId,
-  membershipId,
-  packageId,
-) =>
-  apiRequest(
-    `/gym-locations/${encodeURIComponent(locationId)}/memberships/${encodeURIComponent(membershipId)}/package-mapping`,
-    {
-      method: 'PATCH',
-      body: JSON.stringify({ packageId }),
-    },
-  );
-
-export const mapMembershipToLocation = (locationId, membershipId) =>
-  apiRequest(
-    `/gym-locations/${encodeURIComponent(locationId)}/memberships/${encodeURIComponent(membershipId)}/location-mapping`,
-    { method: 'PATCH' },
-  );
-
 export const updateOwnProfile = (profile) =>
   apiRequest('/users/me', {
     method: 'PUT',
@@ -605,20 +586,6 @@ export const createFollowUpProgress = (customerId, progress) =>
 export const getFollowUpRecommendations = () =>
   apiRequest('/followups/recommendations');
 
-export const assignFollowUpStaff = ({
-  followupId,
-  recommendationId,
-  assignedTo,
-}) =>
-  apiRequest('/followups/assignments', {
-    method: 'POST',
-    body: JSON.stringify({
-      ...(followupId ? { followup_id: followupId } : {}),
-      ...(recommendationId ? { recommendation_id: recommendationId } : {}),
-      assigned_to: assignedTo,
-    }),
-  });
-
 export const getFollowupDraftStatus = () =>
   apiRequest('/followups/draft-status');
 export const generateFollowUpRecommendationDraft = (id, options = {}) =>
@@ -716,9 +683,6 @@ export const getReminders = (params = {}) => {
   return apiRequest(`/reminders${query ? `?${query}` : ''}`);
 };
 
-export const getReminderDraftStatus = () =>
-  apiRequest('/reminders/draft-status');
-
 export const generateReminderDraft = (id) =>
   apiRequest(`/reminders/${id}/generate-draft`, {
     method: 'POST',
@@ -739,15 +703,6 @@ export const setReminderResponse = (id, responded, note = '') =>
     method: 'POST',
     body: JSON.stringify({ note }),
   });
-
-export const getReminderHistory = (id) =>
-  apiRequest(`/reminders/${id}/history`);
-
-export const getStaffNotifications = () =>
-  apiRequest('/reminders/notifications');
-
-export const markStaffNotificationRead = (id) =>
-  apiRequest(`/reminders/notifications/${id}/read`, { method: 'PATCH' });
 
 export const getReports = (params = {}) => {
   const query = new URLSearchParams(params).toString();

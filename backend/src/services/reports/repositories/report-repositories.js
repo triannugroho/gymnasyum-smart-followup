@@ -51,7 +51,99 @@ const getAdminDashboard = async ({ locationId }) => {
         WHERE status = 'scheduled'
           AND scheduled_at >= NOW()
           AND ($1::uuid IS NULL OR gym_location_id = $1))
-         AS "scheduledReminders"`,
+         AS "scheduledReminders",
+       (SELECT COALESCE(
+          jsonb_agg(to_jsonb(customer_sample)),
+          '[]'::jsonb
+        )
+        FROM (
+          SELECT customer.id, customer.name,
+            customer.created_at AS "createdAt"
+          FROM customers customer
+          WHERE $1::uuid IS NULL
+            OR EXISTS (
+              SELECT 1
+              FROM customer_memberships membership
+              WHERE membership.customer_id = customer.id
+                AND membership.gym_location_id = $1
+            )
+          ORDER BY customer.created_at DESC, customer.id
+          LIMIT 5
+        ) customer_sample) AS "customerSamples",
+       (SELECT COALESCE(
+          jsonb_agg(to_jsonb(membership_sample)),
+          '[]'::jsonb
+        )
+        FROM (
+          SELECT membership.id, customer.name AS "customerName",
+            COALESCE(package.name, membership.package_name_snapshot)
+              AS "packageName",
+            membership.membership_end::text AS "membershipEnd"
+          FROM customer_memberships membership
+          JOIN customers customer ON customer.id = membership.customer_id
+          LEFT JOIN schedule_packages package
+            ON package.id = membership.membership_package_id
+          WHERE membership.status = 'active'
+            AND (
+              membership.membership_start IS NULL
+              OR membership.membership_start
+                <= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+            )
+            AND membership.membership_end
+              BETWEEN (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+                AND (NOW() AT TIME ZONE 'Asia/Jakarta')::date + 30
+            AND ($1::uuid IS NULL OR membership.gym_location_id = $1)
+          ORDER BY membership.membership_end, membership.id
+          LIMIT 5
+        ) membership_sample) AS "expiringMemberships",
+       (SELECT COALESCE(
+          jsonb_agg(to_jsonb(schedule_sample)),
+          '[]'::jsonb
+        )
+        FROM (
+          SELECT schedule.id, schedule.title,
+            schedule.starts_at AS "startsAt"
+          FROM schedules schedule
+          WHERE schedule.status = 'scheduled'
+            AND schedule.deleted_at IS NULL
+            AND schedule.starts_at >= NOW()
+            AND ($1::uuid IS NULL OR schedule.gym_location_id = $1)
+          ORDER BY schedule.starts_at, schedule.id
+          LIMIT 5
+        ) schedule_sample) AS "upcomingScheduleDetails",
+       (SELECT COALESCE(
+          jsonb_agg(to_jsonb(followup_sample)),
+          '[]'::jsonb
+        )
+        FROM (
+          SELECT followup.id, customer.name AS "customerName",
+            followup.subject, followup.status,
+            followup.due_at AS "dueAt"
+          FROM followups followup
+          JOIN customers customer ON customer.id = followup.customer_id
+          WHERE followup.status IN (
+            'pending', 'in_progress', 'no_response', 'postponed', 'blocked'
+          )
+            AND ($1::uuid IS NULL OR followup.gym_location_id = $1)
+          ORDER BY followup.due_at NULLS LAST, followup.created_at DESC
+          LIMIT 5
+        ) followup_sample) AS "openFollowupDetails",
+       (SELECT COALESCE(
+          jsonb_agg(to_jsonb(reminder_sample)),
+          '[]'::jsonb
+        )
+        FROM (
+          SELECT reminder.id, customer.name AS "customerName",
+            reminder.type,
+            reminder.scheduled_at AS "scheduledAt"
+          FROM reminders reminder
+          JOIN customers customer ON customer.id = reminder.customer_id
+          WHERE reminder.status = 'scheduled'
+            AND reminder.scheduled_at >= NOW()
+            AND ($1::uuid IS NULL OR reminder.gym_location_id = $1)
+          ORDER BY reminder.scheduled_at, reminder.id
+          LIMIT 5
+        ) reminder_sample) AS "scheduledReminderDetails"`,
     [locationId],
   );
   return result.rows[0];

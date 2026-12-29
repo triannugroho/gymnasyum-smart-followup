@@ -473,6 +473,11 @@ const findPortalMembershipsByUserId = async (userId) => {
        location.name AS "locationName",
        membership.membership_start::text AS "membershipStart",
        membership.membership_end::text AS "membershipEnd",
+       COALESCE(
+         membership.session_quota,
+         membership_package.session_quota
+       ) AS "sessionQuota",
+       COALESCE(session_usage.used_sessions, 0) AS "usedSessions",
        membership.contact_permission AS "contactPermission",
        membership.status,
        (${activeMembershipConditions}) AS "isCurrent"
@@ -485,6 +490,22 @@ const findPortalMembershipsByUserId = async (userId) => {
        ON membership_class.id = membership.membership_class_id
      LEFT JOIN gym_locations location
        ON location.id = membership.gym_location_id
+     LEFT JOIN LATERAL (
+       SELECT COUNT(*)::int AS used_sessions
+       FROM attendances attendance
+       JOIN schedules schedule
+         ON schedule.id = attendance.schedule_id
+       WHERE attendance.customer_id = membership.customer_id
+         AND attendance.status IN ('present', 'late')
+         AND schedule.gym_location_id = membership.gym_location_id
+         AND (
+           membership.membership_start IS NULL
+           OR (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
+             >= membership.membership_start
+         )
+         AND (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
+           <= membership.membership_end
+     ) session_usage ON TRUE
      WHERE customer.user_id = $1
        AND customer.status = 'active'
      ORDER BY membership.membership_end DESC, membership.created_at DESC`,

@@ -33,17 +33,6 @@ export const setProvenanceActor = ({ id, role }) => {
   context.actor_role = role;
 };
 
-export const setProvenanceSource = (sourceType) => {
-  const context = storage.getStore();
-  if (!context) return;
-  context.source_type = sourceType;
-};
-
-export const beginProvenanceTransaction = async (client) => {
-  await client.query('BEGIN');
-  await setLocalProvenanceContext(client);
-};
-
 export const setLocalProvenanceContext = async (client, overrides = {}) => {
   const context = {
     ...getProvenanceContext(),

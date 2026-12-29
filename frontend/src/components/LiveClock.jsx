@@ -3,8 +3,9 @@ import useI18n from '../i18n/useI18n.js';
 import '../assets/styles/shared/LiveClock.css';
 
 function LiveClock() {
-  const { t } = useI18n();
+  const { language, t } = useI18n();
   const [currentTime, setCurrentTime] = useState(() => new Date());
+  const locale = language === 'en' ? 'en-US' : 'id-ID';
 
   useEffect(() => {
     const intervalId = window.setInterval(() => {
@@ -13,7 +14,7 @@ function LiveClock() {
     return () => window.clearInterval(intervalId);
   }, []);
 
-  const clockParts = new Intl.DateTimeFormat(undefined, {
+  const clockParts = new Intl.DateTimeFormat(locale, {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
@@ -27,7 +28,7 @@ function LiveClock() {
   }).formatToParts(currentTime)
     .find((part) => part.type === 'timeZoneName')?.value
     || Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const currentDate = new Intl.DateTimeFormat(undefined, {
+  const currentDate = new Intl.DateTimeFormat(locale, {
     weekday: 'long',
     day: '2-digit',
     month: 'long',

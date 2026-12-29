@@ -93,6 +93,7 @@ function FollowupDashboard({
   currentUserId,
   currentUserRole,
   currentUserLocationId,
+  onNavigate,
 }) {
   const { t, formatDate, formatDateTime, formatNumber } = useI18n();
   const [dashboard, setDashboard] = useState({
@@ -287,37 +288,53 @@ function FollowupDashboard({
       {error && <p className="followup-dashboard-error" role="alert">{t(error)}</p>}
 
       <section className="followup-dashboard-stats">
-        <article className="followup-dashboard-stat">
+        <button
+          className="followup-dashboard-stat"
+          type="button"
+          onClick={() => onNavigate('operational-customers')}
+        >
           <div className="dashboard-metric-header">
             <span>{t('Total Member')}</span>
             <span className="dashboard-metric-icon"><Users aria-hidden="true" /></span>
           </div>
           <strong>{formatNumber(summary.totalMembers || 0)}</strong>
           <small>{t('Seluruh pelanggan terdaftar')}</small>
-        </article>
-        <article className="followup-dashboard-stat">
+        </button>
+        <button
+          className="followup-dashboard-stat"
+          type="button"
+          onClick={() => onNavigate('absensi')}
+        >
           <div className="dashboard-metric-header">
             <span>{t('Member Berkunjung Hari Ini')}</span>
             <span className="dashboard-metric-icon"><UserCheck aria-hidden="true" /></span>
           </div>
           <strong>{formatNumber(summary.membersVisitedToday || 0)}</strong>
-        </article>
-        <article className="followup-dashboard-stat">
+        </button>
+        <button
+          className="followup-dashboard-stat"
+          type="button"
+          onClick={() => onNavigate('followups')}
+        >
           <div className="dashboard-metric-header">
             <span>{t('Perlu Ditindaklanjuti')}</span>
             <span className="dashboard-metric-icon"><MessageCircle aria-hidden="true" /></span>
           </div>
           <strong>{formatNumber(summary.needsFollowup || 0)}</strong>
           <small>{t('Follow-up yang masih aktif')}</small>
-        </article>
-        <article className="followup-dashboard-stat">
+        </button>
+        <button
+          className="followup-dashboard-stat"
+          type="button"
+          onClick={() => onNavigate('followups')}
+        >
           <div className="dashboard-metric-header">
             <span>{t('Selesai')}</span>
             <span className="dashboard-metric-icon"><CircleCheck aria-hidden="true" /></span>
           </div>
           <strong>{formatNumber(summary.completedFollowups || 0)}</strong>
           <small>{t('Seluruh follow-up berstatus selesai')}</small>
-        </article>
+        </button>
       </section>
 
       <div className="followup-dashboard-grid">

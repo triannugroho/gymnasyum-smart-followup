@@ -90,6 +90,40 @@ test('customer membership response includes contact permission for active member
   assert.equal(memberships[0].contactPermission, false);
 });
 
+test('customer membership response calculates remaining quota from attendance usage', async () => {
+  const service = createCustomerPortalService({
+    repository: createRepository({
+      findPortalMembershipsByUserId: async () => [
+        {
+          id: 'membership-with-sessions-left',
+          sessionQuota: 12,
+          usedSessions: 5,
+          isCurrent: true,
+        },
+        {
+          id: 'membership-at-zero',
+          sessionQuota: 8,
+          usedSessions: 10,
+          isCurrent: true,
+        },
+        {
+          id: 'membership-unlimited',
+          sessionQuota: null,
+          usedSessions: 0,
+          isCurrent: true,
+        },
+      ],
+    }),
+  });
+
+  const memberships = await service.getMemberships(customerUser.id);
+
+  assert.deepEqual(
+    memberships.map(({ remainingSessions }) => remainingSessions),
+    [7, 0, null],
+  );
+});
+
 test('customer can change contact permission only for their active membership', async () => {
   let received;
   const service = createCustomerPortalService({
