@@ -1,6 +1,6 @@
 .customer-dashboard {
   display: grid;
-  gap: 16px;
+  gap: 12px;
   width: 100%;
   min-width: 0;
   color: var(--text-primary);
@@ -9,7 +9,7 @@
 .customer-dashboard__content {
   display: grid;
   min-width: 0;
-  gap: clamp(16px, 2.4vw, 24px);
+  gap: clamp(12px, 1.7vw, 18px);
 }
 
 .customer-dashboard h1,
@@ -23,7 +23,7 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 20px;
-  padding: clamp(18px, 2.5vw, 26px);
+  padding: clamp(14px, 1.8vw, 20px);
   border: 1px solid var(--border-color);
   border-radius: 16px;
   background:
@@ -42,30 +42,30 @@
 }
 
 .customer-dashboard__header h1 {
-  margin: 7px 0 5px;
-  font-size: clamp(1.35rem, 3vw, 1.8rem);
+  margin: 4px 0 2px;
+  font-size: clamp(1.25rem, 2.6vw, 1.65rem);
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
 
 .customer-dashboard__header p {
   color: var(--text-secondary);
-  line-height: 1.5;
+  line-height: 1.4;
 }
 
 .customer-dashboard__metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
-  gap: 14px;
+  gap: 10px;
 }
 
 .customer-dashboard__metrics article {
   display: grid;
   min-width: 0;
-  min-height: 112px;
-  align-content: space-between;
-  gap: 16px;
-  padding: clamp(16px, 2vw, 20px);
+  min-height: 82px;
+  align-content: center;
+  gap: 8px;
+  padding: 12px 14px;
   border: 1px solid var(--border-color);
   border-radius: 15px;
   background: var(--bg-card);
@@ -80,13 +80,13 @@
 
 .customer-dashboard__metrics strong {
   color: var(--text-primary);
-  font-size: clamp(1.5rem, 4vw, 1.9rem);
+  font-size: clamp(1.35rem, 3.2vw, 1.65rem);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
 .customer-dashboard__last-visit {
-  padding: 12px 16px;
+  padding: 9px 12px;
   border: 1px solid var(--border-color);
   border-radius: 12px;
   background: var(--bg-card);
@@ -95,8 +95,8 @@
 .customer-dashboard__section {
   display: grid;
   min-width: 0;
-  gap: 16px;
-  padding: clamp(16px, 2.4vw, 24px);
+  gap: 12px;
+  padding: clamp(13px, 1.8vw, 18px);
   border: 1px solid var(--border-color);
   border-radius: 16px;
   background: var(--bg-card);
@@ -105,7 +105,7 @@
 
 .customer-dashboard__section-heading {
   display: grid;
-  gap: 6px;
+  gap: 3px;
 }
 
 .customer-dashboard__section-heading h2 {
@@ -117,20 +117,20 @@
 
 .customer-dashboard__section-heading p {
   color: var(--text-secondary);
-  line-height: 1.5;
+  line-height: 1.4;
 }
 
 .customer-dashboard__cards {
   display: grid;
   min-width: 0;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-  gap: 14px;
+  gap: 10px;
 }
 
 .customer-dashboard__detail-card,
 .customer-dashboard__empty-state,
 .customer-dashboard__notice {
-  padding: 18px;
+  padding: 13px;
   border: 1px solid var(--border-color);
   border-radius: 14px;
   background: var(--bg-card);
@@ -140,7 +140,7 @@
   display: grid;
   min-width: 0;
   align-content: start;
-  gap: 12px;
+  gap: 8px;
   box-shadow: 0 2px 8px var(--shadow-color);
 }
 
@@ -157,7 +157,7 @@
 
 .customer-dashboard__detail-card dl {
   display: grid;
-  gap: 10px;
+  gap: 7px;
   margin: 0;
 }
 
@@ -184,17 +184,31 @@
 }
 
 .customer-dashboard__request-status {
-  display: grid;
-  gap: 5px;
-  padding: 14px 16px;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
   border: 1px solid var(--border-color);
   border-radius: 12px;
   background: var(--bg-elevated);
-  line-height: 1.45;
+  line-height: 1.35;
 }
 
-.customer-dashboard__request-status span {
+.customer-dashboard__request-info {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.customer-dashboard__request-info span {
   color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.customer-dashboard__request-info strong {
+  overflow-wrap: anywhere;
 }
 
 .customer-dashboard__request-status--pending {
@@ -213,7 +227,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px 10px;
 }
 
 .customer-dashboard__membership-actions > span {
@@ -225,8 +239,10 @@
 .customer-dashboard__secondary-button,
 .customer-dashboard__cancel-request-button,
 .customer-dashboard__location-option {
-  min-height: 40px;
-  padding: 9px 14px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 7px 11px;
   border: 1px solid var(--border-color);
   border-radius: 9px;
   background: var(--bg-elevated);
@@ -282,23 +298,40 @@
 .customer-dashboard__membership-picker {
   display: grid;
   min-width: 0;
-  gap: 16px;
-  padding: clamp(15px, 2vw, 20px);
+  gap: 12px;
+  padding: clamp(12px, 1.6vw, 16px);
   border: 1px solid var(--border-color);
   border-radius: 14px;
   background: var(--bg-secondary);
 }
 
 .customer-dashboard__membership-modal .app-modal__body {
-  padding: clamp(14px, 2.5vw, 24px);
+  padding: 14px 18px;
 }
 
-.customer-dashboard__membership-modal .app-modal__footer {
+.customer-dashboard__membership-modal .app-modal__header,
+.customer-dashboard__cancel-modal .app-modal__header {
+  padding: 12px 18px;
+}
+
+.customer-dashboard__membership-modal .app-modal__footer,
+.customer-dashboard__cancel-modal .app-modal__footer {
   flex-wrap: wrap;
+  padding: 10px 18px;
+}
+
+.customer-dashboard__cancel-modal .app-modal__body {
+  padding: 14px 18px;
 }
 
 .customer-dashboard__membership-modal .app-modal__actions {
   margin-left: auto;
+}
+
+.customer-dashboard__cancel-modal .app-modal__actions button,
+.customer-dashboard__membership-modal .app-modal__actions button {
+  width: fit-content;
+  max-width: 100%;
 }
 
 .customer-dashboard__membership-picker h3 {
@@ -312,7 +345,7 @@
 .customer-dashboard__location-options {
   display: flex;
   flex-wrap: wrap;
-  gap: 9px;
+  gap: 7px;
 }
 
 .customer-dashboard__location-option.is-selected {
@@ -324,7 +357,7 @@
 .customer-dashboard__package-options {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
-  gap: 11px;
+  gap: 8px;
 }
 
 .customer-dashboard__package-card {
@@ -333,8 +366,8 @@
   min-width: 0;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 14px;
+  gap: 9px;
+  padding: 10px 12px;
   border: 1px solid var(--border-color);
   border-radius: 11px;
   background: var(--bg-card);
@@ -388,7 +421,7 @@
 
 .customer-dashboard__trainer-selection {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 
 .customer-dashboard__trainer-selection h3 {
@@ -404,14 +437,14 @@
 .customer-dashboard__trainer-options {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-  gap: 10px;
+  gap: 8px;
 }
 
 .customer-dashboard__trainer-card {
   display: grid;
   min-width: 0;
-  gap: 6px;
-  padding: 12px 14px;
+  gap: 4px;
+  padding: 9px 11px;
   border: 1px solid var(--border-color);
   border-radius: 11px;
   background: var(--bg-card);
@@ -434,7 +467,7 @@
 
 .customer-dashboard__confirmation {
   display: grid;
-  gap: 10px;
+  gap: 6px;
   color: var(--text-secondary);
   line-height: 1.5;
 }
@@ -450,11 +483,11 @@
 
 @media (max-width: 520px) {
   .customer-dashboard {
-    gap: 14px;
+    gap: 10px;
   }
 
   .customer-dashboard__header {
-    padding: 18px 16px;
+    padding: 13px 14px;
   }
 
   .customer-dashboard__metrics {
@@ -462,18 +495,19 @@
   }
 
   .customer-dashboard__metrics article {
-    min-height: 100px;
+    min-height: 76px;
+    padding: 10px 11px;
   }
 
   .customer-dashboard__section {
-    gap: 13px;
-    padding: 16px;
+    gap: 10px;
+    padding: 12px;
   }
 
   .customer-dashboard__detail-card,
   .customer-dashboard__empty-state,
   .customer-dashboard__notice {
-    padding: 15px;
+    padding: 12px;
   }
 
   .customer-dashboard__detail-card dl > div {
@@ -487,28 +521,48 @@
     flex-direction: column;
   }
 
-  .customer-dashboard__membership-actions button {
-    width: 100%;
+  .customer-dashboard__membership-actions {
+    align-items: flex-start;
+  }
+
+  .customer-dashboard__request-status {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .customer-dashboard__membership-actions button,
+  .customer-dashboard__request-status button {
+    width: fit-content;
+    max-width: 100%;
   }
 
   .customer-dashboard__package-card > span:last-child {
     align-self: flex-start;
   }
 
-  .customer-dashboard__membership-modal .app-modal__actions {
-    width: 100%;
-    margin-left: 0;
+  .customer-dashboard__membership-modal .app-modal__body,
+  .customer-dashboard__cancel-modal .app-modal__body {
+    padding: 12px;
   }
 
-  .customer-dashboard__membership-modal .app-modal__actions button {
-    width: 100%;
+  .customer-dashboard__membership-modal .app-modal__header,
+  .customer-dashboard__cancel-modal .app-modal__header {
+    padding: 10px 12px;
   }
 
+  .customer-dashboard__membership-modal .app-modal__footer,
+  .customer-dashboard__cancel-modal .app-modal__footer {
+    padding: 9px 12px;
+  }
+
+  .customer-dashboard__membership-modal .app-modal__actions,
   .customer-dashboard__cancel-modal .app-modal__actions {
-    width: 100%;
+    margin-left: auto;
   }
 
+  .customer-dashboard__membership-modal .app-modal__actions button,
   .customer-dashboard__cancel-modal .app-modal__actions button {
-    width: 100%;
+    width: fit-content;
   }
 }

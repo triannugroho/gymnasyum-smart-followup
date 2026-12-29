@@ -232,11 +232,11 @@ function CustomerDashboard() {
               <h2 id="customer-memberships-title">{t('Membership aktif')}</h2>
               <p>{t('Ringkasan paket dan masa berlaku membership Anda.')}</p>
             </div>
-            {activeMemberships.length === 0 ? (
+            {activeMemberships.length === 0 && !hasPendingRequest ? (
               <p className="customer-dashboard__empty-state">
                 {t('Belum ada membership aktif.')}
               </p>
-            ) : (
+            ) : activeMemberships.length > 0 && (
               <div className="customer-dashboard__cards">
                 {activeMemberships.map((membership) => (
                     <article className="customer-dashboard__detail-card" key={membership.id}>
@@ -277,26 +277,28 @@ function CustomerDashboard() {
                 }`}
                 role="status"
               >
-                <strong>
-                  {dashboard.membershipRequest.status === 'pending'
-                    ? t('Pengajuan membership menunggu tindak lanjut SPV.')
-                    : dashboard.membershipRequest.status === 'cancelled'
-                      ? t('Pengajuan membership dibatalkan.')
-                      : t('Pengajuan membership sudah ditindaklanjuti SPV.')}
-                </strong>
-                <span>
-                  {dashboard.membershipRequest.packageName}
-                  {' · '}
-                  {dashboard.membershipRequest.locationName}
-                </span>
-                {dashboard.membershipRequest.trainerName && (
+                <div className="customer-dashboard__request-info">
+                  <strong>
+                    {dashboard.membershipRequest.status === 'pending'
+                      ? t('Pengajuan membership menunggu tindak lanjut SPV.')
+                      : dashboard.membershipRequest.status === 'cancelled'
+                        ? t('Pengajuan membership dibatalkan.')
+                        : t('Pengajuan membership sudah ditindaklanjuti SPV.')}
+                  </strong>
                   <span>
-                    {t('Trainer')}: {dashboard.membershipRequest.trainerName}
-                    {dashboard.membershipRequest.trainerSpecialization
-                      ? ` · ${dashboard.membershipRequest.trainerSpecialization}`
-                      : ''}
+                    {dashboard.membershipRequest.packageName}
+                    {' · '}
+                    {dashboard.membershipRequest.locationName}
                   </span>
-                )}
+                  {dashboard.membershipRequest.trainerName && (
+                    <span>
+                      {t('Trainer')}: {dashboard.membershipRequest.trainerName}
+                      {dashboard.membershipRequest.trainerSpecialization
+                        ? ` · ${dashboard.membershipRequest.trainerSpecialization}`
+                        : ''}
+                    </span>
+                  )}
+                </div>
                 {dashboard.membershipRequest.status === 'pending' && (
                   <button
                     className="customer-dashboard__cancel-request-button"
@@ -387,7 +389,7 @@ function CustomerDashboard() {
         title={t('Pilih membership dan trainer')}
         onClose={() => setIsPickerOpen(false)}
         closeDisabled={isSubmittingRequest}
-        size="large"
+        size="medium"
         className="customer-dashboard__membership-modal"
         actions={(
           <button
