@@ -82,6 +82,14 @@ const updateOwnProfileSchema = Joi.object({
     .trim()
     .pattern(/^\+?[0-9\s().-]{8,24}$/)
     .optional(),
+  gender: Joi.string().valid('male', 'female').allow('', null).optional(),
+  address: Joi.string().trim().allow('', null).optional(),
+  emergency_contact_name: Joi.string().trim().allow('', null).optional(),
+  emergency_contact_phone: Joi.string()
+    .trim()
+    .pattern(/^\+?[0-9\s().-]{8,24}$/)
+    .allow('', null)
+    .optional(),
 });
 
 const changeOwnPasswordSchema = Joi.object({

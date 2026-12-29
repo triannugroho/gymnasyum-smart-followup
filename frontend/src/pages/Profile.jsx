@@ -130,6 +130,10 @@ function Profile({
     email: currentUser?.email || '',
     role: currentUser?.role || '',
     whatsappNumber: currentUser?.whatsapp_number || '',
+    gender: currentUser?.gender || '',
+    address: currentUser?.address || '',
+    emergency_contact_name: currentUser?.emergency_contact_name || '',
+    emergency_contact_phone: currentUser?.emergency_contact_phone || '',
   });
   const savedProfileRef = useRef(profile);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
@@ -323,12 +327,20 @@ function Profile({
         ...(currentUser?.role === 'customer'
           ? { whatsappNumber: profile.whatsappNumber.trim() }
           : {}),
+        gender: profile.gender,
+        address: profile.address,
+        emergency_contact_name: profile.emergency_contact_name,
+        emergency_contact_phone: profile.emergency_contact_phone,
       });
       const savedProfile = {
         name: user.name,
         email: user.email,
         role: user.role,
         whatsappNumber: user.whatsapp_number || '',
+        gender: user.gender || '',
+        address: user.address || '',
+        emergency_contact_name: user.emergency_contact_name || '',
+        emergency_contact_phone: user.emergency_contact_phone || '',
       };
       savedProfileRef.current = savedProfile;
       setProfile(savedProfile);
@@ -546,24 +558,24 @@ function Profile({
           />
         </div>
         {currentUser?.role === 'customer' && (
-          <>
-            <div className="profile-field">
-              <label htmlFor="profile-whatsapp">{t('Nomor WhatsApp')}</label>
-              <input
-                id="profile-whatsapp"
-                name="whatsappNumber"
-                type="tel"
-                autoComplete="tel"
-                inputMode="tel"
-                pattern="\+?[0-9\s().-]{8,24}"
-                title={t('Masukkan nomor WhatsApp yang valid, termasuk kode negara bila diperlukan.')}
-                maxLength={24}
-                value={profile.whatsappNumber}
-                onChange={handleProfileChange}
-                required
-              />
-            </div>
-          </>
+          <div className="profile-field">
+            <label htmlFor="profile-whatsapp">
+              {t('Nomor WhatsApp')} <span aria-hidden="true">*</span>
+            </label>
+            <input
+              id="profile-whatsapp"
+              name="whatsappNumber"
+              type="tel"
+              autoComplete="tel"
+              inputMode="tel"
+              pattern="\+?[0-9\s\(\).\-]{8,24}"
+              title={t('Masukkan nomor WhatsApp yang valid, termasuk kode negara bila diperlukan.')}
+              maxLength={24}
+              value={profile.whatsappNumber}
+              onChange={handleProfileChange}
+              required
+            />
+          </div>
         )}
         <div className="profile-field">
           <label htmlFor="profile-role">{t('Peran')}</label>
@@ -573,6 +585,57 @@ function Profile({
             readOnly
           />
         </div>
+        <div className="profile-field">
+          <label htmlFor="profile-gender">{t('Jenis kelamin')}</label>
+          <select
+            id="profile-gender"
+            name="gender"
+            value={profile.gender}
+            onChange={handleProfileChange}
+          >
+            <option value="">{t('Pilih jenis kelamin')}</option>
+            <option value="male">{t('Laki-laki')}</option>
+            <option value="female">{t('Perempuan')}</option>
+          </select>
+        </div>
+        <div className="profile-field profile-form-full">
+          <label htmlFor="profile-address">{t('Alamat rumah')}</label>
+          <textarea
+            id="profile-address"
+            name="address"
+            value={profile.address}
+            onChange={handleProfileChange}
+            rows="3"
+          />
+        </div>
+        <div className="profile-field">
+          <label htmlFor="profile-emergency-contact-name">
+            {t('Nama kontak darurat')}
+          </label>
+          <input
+            id="profile-emergency-contact-name"
+            name="emergency_contact_name"
+            value={profile.emergency_contact_name}
+            onChange={handleProfileChange}
+          />
+        </div>
+        <div className="profile-field">
+          <label htmlFor="profile-emergency-contact-phone">
+            {t('Nomor telepon kontak darurat')}
+          </label>
+          <input
+            id="profile-emergency-contact-phone"
+            name="emergency_contact_phone"
+            type="tel"
+            autoComplete="tel"
+            inputMode="tel"
+            value={profile.emergency_contact_phone}
+            onChange={handleProfileChange}
+          />
+        </div>
+        <p className="profile-field-hint profile-form-full">
+          {t('Kontak darurat akan digunakan jika terjadi keadaan darurat atau kecelakaan saat berlatih di gym.')}
+        </p>
       </div>
       {profileMessage?.type === 'error' && (
         <p className="profile-message error" role="alert">{profileMessage.text}</p>
@@ -686,10 +749,28 @@ function Profile({
             <dl className="profile-summary">
               <div><dt>{t('Peran')}</dt><dd>{getRoleLabel(profile.role)}</dd></div>
               {currentUser?.role === 'customer' && (
-                <>
-                  <div><dt>{t('Nomor WhatsApp')}</dt><dd>{profile.whatsappNumber || '—'}</dd></div>
-                </>
+                <div><dt>{t('Nomor WhatsApp')}</dt><dd>{profile.whatsappNumber || '—'}</dd></div>
               )}
+              <div>
+                <dt>{t('Jenis kelamin')}</dt>
+                <dd>
+                  {profile.gender
+                    ? t(profile.gender === 'male' ? 'Laki-laki' : 'Perempuan')
+                    : '—'}
+                </dd>
+              </div>
+              <div>
+                <dt>{t('Alamat rumah')}</dt>
+                <dd>{profile.address || '—'}</dd>
+              </div>
+              <div>
+                <dt>{t('Nama kontak darurat')}</dt>
+                <dd>{profile.emergency_contact_name || '—'}</dd>
+              </div>
+              <div>
+                <dt>{t('Nomor telepon kontak darurat')}</dt>
+                <dd>{profile.emergency_contact_phone || '—'}</dd>
+              </div>
             </dl>
             {profileMessage && (
               <p

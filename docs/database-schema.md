@@ -42,10 +42,11 @@ summarized in [deployment and database roles](./deployment.md).
 ### Operational record groups
 
 - **Identity:** `users` stores account identity, role, active state, password
-  hash, WhatsApp number, and optional `gym_location_id` (required by the
-  self-registration flow). Employee login supports Admin and SPV; historical
-  Staff records remain for references and history. `customers` stores the CRM
-  profile, phone, consent flag, status, and optional `user_id` portal link.
+  hash, WhatsApp number, optional gender, home address, emergency contact name
+  and phone, and optional `gym_location_id` (required by the self-registration
+  flow). Employee login supports Admin and SPV; historical Staff records
+  remain for references and history. `customers` stores the CRM profile, phone,
+  consent flag, status, and optional `user_id` portal link.
   Customer self-service WhatsApp updates keep the account and linked profile
   synchronized. Deactivation is soft and preserves related history.
 - **Membership and location:** `customer_memberships` stores each customer's

@@ -158,6 +158,13 @@ const updateOwnProfile = async (req, res, next) => {
   try {
     const email = req.validated.email.toLowerCase();
     let whatsappNumber;
+    if (
+      req.user.role === 'customer'
+      && !Object.hasOwn(req.validated, 'whatsappNumber')
+    ) {
+      return response.error(res, 'Nomor WhatsApp wajib diisi.', 400);
+    }
+
     if (Object.hasOwn(req.validated, 'whatsappNumber')) {
       if (req.user.role !== 'customer') {
         return response.error(
@@ -176,6 +183,21 @@ const updateOwnProfile = async (req, res, next) => {
       }
     }
 
+    const optionalProfileFields = {};
+    for (const field of [
+      'gender',
+      'address',
+      'emergency_contact_name',
+      'emergency_contact_phone',
+    ]) {
+      if (Object.hasOwn(req.validated, field)) {
+        const value = req.validated[field];
+        optionalProfileFields[field] = typeof value === 'string'
+          ? value.trim() || null
+          : value;
+      }
+    }
+
     if (await UserRepositories.findByEmail(email, req.user.id)) {
       return response.error(res, 'Email sudah digunakan akun lain.', 409);
     }
@@ -184,6 +206,7 @@ const updateOwnProfile = async (req, res, next) => {
       name: req.validated.name,
       email,
       whatsappNumber,
+      ...optionalProfileFields,
     });
     if (!user) return response.error(res, 'User not found', 404);
     return response.success(res, 'Profile updated', user);

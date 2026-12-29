@@ -30,6 +30,10 @@ const authentication = async (req, res, next) => {
          user_account.gym_location_id,
          gym_location.name AS gym_location_name,
          gym_location.status AS gym_location_status,
+         user_account.gender,
+         user_account.address,
+         user_account.emergency_contact_name,
+         user_account.emergency_contact_phone,
          (
            SELECT customer.phone
            FROM customers customer

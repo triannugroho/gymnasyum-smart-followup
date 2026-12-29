@@ -318,7 +318,9 @@ img.profile-photo {
   font-weight: 600;
 }
 
-.profile-field input {
+.profile-field input,
+.profile-field select,
+.profile-field textarea {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
@@ -331,8 +333,26 @@ img.profile-photo {
   font-size: var(--gym-font-caption);
 }
 
-.profile-field input:focus {
+.profile-field textarea {
+  min-height: 92px;
+  resize: vertical;
+}
+
+.profile-field input:focus,
+.profile-field select:focus,
+.profile-field textarea:focus {
   border-color: var(--accent-color);
+}
+
+.profile-form-full {
+  grid-column: 1 / -1;
+}
+
+.profile-field-hint {
+  margin: -6px 0 12px;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+  line-height: 1.5;
 }
 
 .profile-field input[readonly] {
@@ -513,7 +533,8 @@ img.profile-photo {
     padding: 16px;
   }
 
-  .profile-field input {
+  .profile-field input,
+  .profile-field select {
     min-height: 38px;
     font-size: 14px;
   }

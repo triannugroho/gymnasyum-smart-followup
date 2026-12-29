@@ -199,6 +199,10 @@ const loginWithRoles = (allowedRoles) => async (req, res, next) => {
         gym_location_name: user.gym_location_name || null,
         gym_location_status: user.gym_location_status || null,
         whatsapp_number: user.whatsapp_number || null,
+        gender: user.gender || null,
+        address: user.address || null,
+        emergency_contact_name: user.emergency_contact_name || null,
+        emergency_contact_phone: user.emergency_contact_phone || null,
       },
       accessToken: tokens.accessToken,
     });

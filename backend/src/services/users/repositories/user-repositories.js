@@ -369,16 +369,40 @@ const UserRepositories = {
     return result.rows[0]?.password_hash || null;
   },
 
-  async updateOwnProfile(id, { name, email, whatsappNumber }) {
+  async updateOwnProfile(id, {
+    name,
+    email,
+    whatsappNumber,
+    gender,
+    address,
+    emergency_contact_name: emergencyContactName,
+    emergency_contact_phone: emergencyContactPhone,
+  }) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      const profileUpdates = {
+        gender,
+        address,
+        emergency_contact_name: emergencyContactName,
+        emergency_contact_phone: emergencyContactPhone,
+      };
+      const values = [name, email];
+      const assignments = ['name = $1', 'email = $2'];
+      for (const [field, value] of Object.entries(profileUpdates)) {
+        if (value !== undefined) {
+          values.push(value);
+          assignments.push(`${field} = $${values.length}`);
+        }
+      }
+      values.push(id);
+
       const updated = await client.query(
         `UPDATE users
-         SET name = $1, email = $2, updated_at = NOW()
-         WHERE id = $3 AND is_active = TRUE
+         SET ${assignments.join(', ')}, updated_at = NOW()
+         WHERE id = $${values.length} AND is_active = TRUE
          RETURNING id`,
-        [name, email, id],
+        values,
       );
       if (!updated.rowCount) {
         await client.query('ROLLBACK');
@@ -397,6 +421,10 @@ const UserRepositories = {
            user_account.role, user_account.is_active,
            user_account.gym_location_id,
            gym_location.name AS gym_location_name,
+           user_account.gender,
+           user_account.address,
+           user_account.emergency_contact_name,
+           user_account.emergency_contact_phone,
            (
              SELECT customer.phone
              FROM customers customer
