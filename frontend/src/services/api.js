@@ -380,15 +380,6 @@ export const restoreScheduleMaster = (resource, id) =>
     { method: 'PATCH' },
   );
 
-export const getPendingLocationMappings = () =>
-  apiRequest('/gym-locations/pending-mappings');
-
-export const mapScheduleToLocation = (locationId, scheduleId) =>
-  apiRequest(
-    `/gym-locations/${encodeURIComponent(locationId)}/schedules/${encodeURIComponent(scheduleId)}/mapping`,
-    { method: 'PATCH' },
-  );
-
 export const mapMembershipPackageToLocation = (
   locationId,
   membershipId,

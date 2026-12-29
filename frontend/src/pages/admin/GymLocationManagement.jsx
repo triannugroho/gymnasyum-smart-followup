@@ -13,8 +13,6 @@ import {
   deleteScheduleMaster,
   getGymLocations,
   getLocationMasterData,
-  getPendingLocationMappings,
-  mapScheduleToLocation,
   restoreScheduleMaster,
   updateGymLocation,
   updateLocationMasterData,
@@ -67,8 +65,6 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
     classes: '',
     trainers: '',
   });
-  const [pendingSchedules, setPendingSchedules] = useState([]);
-  const [scheduleMappingSelections, setScheduleMappingSelections] = useState({});
   const masterDataKey = activeLocationId;
   const [loadedMasterDataKey, setLoadedMasterDataKey] = useState(null);
   const isLoading = loadedMasterDataKey !== masterDataKey;
@@ -88,14 +84,6 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
     () => locations.find((location) => location.id === activeLocationId),
     [locations, activeLocationId],
   );
-  const activeLocations = useMemo(
-    () => locations.filter((location) => location.status === 'active'),
-    [locations],
-  );
-  const defaultMappingLocationId = activeLocationId
-    && activeLocations.some((location) => location.id === activeLocationId)
-    ? activeLocationId
-    : activeLocations[0]?.id || '';
   const masterListKey = JSON.stringify([
     activeLocationId,
     masterResource,
@@ -130,11 +118,6 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
     masterPageStart + masterPageSize,
   );
 
-  const refreshPendingSchedules = useCallback(async () => {
-    const result = await getPendingLocationMappings();
-    setPendingSchedules(result.pendingMappings.schedules);
-  }, []);
-
   const refreshLocations = useCallback(async () => {
     const result = await getGymLocations();
     onLocationsChanged(result.locations);
@@ -142,15 +125,11 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      getPendingLocationMappings(),
-      activeLocationId
-        ? getLocationMasterData(activeLocationId, true)
-        : Promise.resolve(null),
-    ])
-      .then(([pendingResult, data]) => {
+    (activeLocationId
+      ? getLocationMasterData(activeLocationId, true)
+      : Promise.resolve(null))
+      .then((data) => {
         if (active) {
-          setPendingSchedules(pendingResult.pendingMappings.schedules);
           setMasterDataState({ locationId: activeLocationId, data });
         }
       })
@@ -472,30 +451,6 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
     }
   };
 
-  const handleMapSchedule = async (schedule) => {
-    const locationId = scheduleMappingSelections[schedule.id]
-      || defaultMappingLocationId;
-    const location = activeLocations.find((item) => item.id === locationId);
-    if (!location || !window.confirm(t(
-      'Petakan Jadwal Legacy ke {{location}}? Seluruh riwayat terkait akan tetap dipertahankan.',
-      {
-        location: location.name,
-      },
-    ))) {
-      return;
-    }
-    setIsSaving(true);
-    setErrorMessage('');
-    try {
-      await mapScheduleToLocation(locationId, schedule.id);
-      await refreshPendingSchedules();
-    } catch (error) {
-      setErrorMessage(error.message);
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
   const renderMasterForm = () => (
     <form className="location-master-form" onSubmit={handleSaveMaster}>
       <label className="settings-field" htmlFor="master-name">
@@ -739,67 +694,6 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
           <p className="account-description">{t('Belum ada cabang.')}</p>
         )}
       </div>
-      {(isLoading || pendingSchedules.length > 0) && (
-        <section className="pending-location-mappings settings-card">
-          <div className="pending-location-mappings__heading">
-            <h3>{t('Data yang membutuhkan pemetaan Admin')}</h3>
-            {!isLoading && (
-              <span className="pending-location-mappings__count">
-                {pendingSchedules.length} {t('Jadwal')}
-              </span>
-            )}
-          </div>
-          {isLoading ? (
-            <p className="account-description">{t('Memuat data pemetaan...')}</p>
-          ) : (
-            <>
-              <h4>{t('Jadwal tanpa cabang')}</h4>
-              {pendingSchedules.map((schedule, index) => (
-                <article className="pending-location-item" key={schedule.id}>
-                  <div>
-                    <strong>
-                      {t('Jadwal Legacy')} {index + 1}
-                    </strong>
-                    <small>
-                      {t('Kehadiran')}: {schedule.attendanceCount}
-                      {' · '}
-                      {t('Reminder')}: {schedule.reminderCount}
-                    </small>
-                  </div>
-                  <div className="pending-location-item__action">
-                    <label className="settings-field">
-                      <span>{t('Cabang tujuan')}</span>
-                      <select
-                        value={scheduleMappingSelections[schedule.id]
-                          || defaultMappingLocationId}
-                        onChange={(event) => setScheduleMappingSelections((current) => ({
-                          ...current,
-                          [schedule.id]: event.target.value,
-                        }))}
-                        disabled={isSaving || !activeLocations.length}
-                      >
-                        {activeLocations.map((location) => (
-                          <option key={location.id} value={location.id}>
-                            {location.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <button
-                      type="button"
-                      className="toggle-account-button"
-                      onClick={() => handleMapSchedule(schedule)}
-                      disabled={isSaving || !activeLocations.length}
-                    >
-                      {t('Petakan jadwal')}
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </>
-          )}
-        </section>
-      )}
       <Modal
         open={Boolean(editingLocationId)}
         title={`${t('Edit nama')} ${locations.find((location) => location.id === editingLocationId)?.name || ''}`}
@@ -836,7 +730,7 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
       {locations.length > 0 && (
         <div className="location-management__controls">
           <label className="settings-field" htmlFor="managed-location">
-            <span>{t('Cabang untuk pemetaan dan master')}</span>
+            <span>{t('Cabang untuk master data')}</span>
             <select
               id="managed-location"
               value={activeLocationId}
