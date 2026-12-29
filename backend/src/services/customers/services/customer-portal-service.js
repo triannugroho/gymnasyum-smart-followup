@@ -247,6 +247,44 @@ const createCustomerPortalService = ({
     return customer;
   };
 
+  const processMembershipRequestDecision = async (
+    user,
+    id,
+    locationId,
+    decision,
+  ) => {
+    requireRole(user, 'spv');
+    if (!locationId) {
+      throw new CustomerPortalError('Cabang SPV belum ditetapkan.', 403);
+    }
+    const customerRepository = await getRepository();
+    const result = await customerRepository.processMembershipRequest(
+      id,
+      locationId,
+      user.id,
+      decision,
+    );
+    if (result.notFound) {
+      throw new CustomerPortalError(
+        'Pengajuan tidak ditemukan di cabang Anda.',
+        404,
+      );
+    }
+    if (result.alreadyProcessed) {
+      throw new CustomerPortalError(
+        'Pengajuan tersebut sudah diproses.',
+        409,
+      );
+    }
+    if (result.invalidOption) {
+      throw new CustomerPortalError(
+        'Customer, cabang, paket, atau trainer sudah tidak aktif. Pengajuan tidak dapat disetujui.',
+        409,
+      );
+    }
+    return result.request;
+  };
+
   return {
     async getRegistrationClaimCandidates(code) {
       try {
@@ -415,26 +453,12 @@ const createCustomerPortalService = ({
       return customerRepository.findPendingMembershipRequestsByLocationId(locationId);
     },
 
-    async completeMembershipRequest(user, id, locationId) {
-      requireRole(user, 'spv');
-      if (!locationId) {
-        throw new CustomerPortalError('Cabang SPV belum ditetapkan.', 403);
-      }
-      const customerRepository = await getRepository();
-      const result = await customerRepository.completeMembershipRequest(id, locationId);
-      if (result.notFound) {
-        throw new CustomerPortalError(
-          'Pengajuan tidak ditemukan di cabang Anda.',
-          404,
-        );
-      }
-      if (result.alreadyCompleted) {
-        throw new CustomerPortalError(
-          'Pengajuan tersebut sudah ditindaklanjuti.',
-          409,
-        );
-      }
-      return result.request;
+    async approveMembershipRequest(user, id, locationId) {
+      return processMembershipRequestDecision(user, id, locationId, 'approve');
+    },
+
+    async rejectMembershipRequest(user, id, locationId) {
+      return processMembershipRequestDecision(user, id, locationId, 'reject');
     },
 
     async getDashboard(userId) {

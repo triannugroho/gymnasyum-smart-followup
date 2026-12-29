@@ -37,8 +37,8 @@ const createRepository = (overrides = {}) => ({
     request: { id: 'request-1', status: 'pending' },
   }),
   findPendingMembershipRequestsByLocationId: async () => [],
-  completeMembershipRequest: async () => ({
-    request: { id: 'request-1', status: 'completed' },
+  processMembershipRequest: async () => ({
+    request: { id: 'request-1', status: 'approved', membershipId: 'membership-1' },
   }),
   cancelMembershipRequest: async () => ({
     request: { id: 'request-1', status: 'cancelled' },
@@ -208,22 +208,118 @@ test('SPV membership request queue is limited to the assigned branch', async () 
   assert.deepEqual(result, [{ id: 'request-1', locationId: 'location-2' }]);
 });
 
-test('SPV cannot complete a request outside its assigned branch', async () => {
-  let completed;
+test('SPV approval activates a request using its user and assigned branch', async () => {
+  let received;
   const service = createCustomerPortalService({
     repository: createRepository({
-      completeMembershipRequest: async (id, locationId) => {
-        completed = { id, locationId };
-        return { notFound: true };
+      processMembershipRequest: async (...args) => {
+        received = args;
+        return {
+          request: {
+            id: 'request-1',
+            status: 'approved',
+            membershipId: 'membership-1',
+          },
+        };
       },
     }),
   });
 
+  const result = await service.approveMembershipRequest(
+    spvUser,
+    'request-1',
+    'location-2',
+  );
+
+  assert.deepEqual(received, [
+    'request-1',
+    'location-2',
+    'spv-1',
+    'approve',
+  ]);
+  assert.equal(result.status, 'approved');
+  assert.equal(result.membershipId, 'membership-1');
+});
+
+test('SPV rejection marks a request rejected without creating a membership', async () => {
+  let received;
+  const service = createCustomerPortalService({
+    repository: createRepository({
+      processMembershipRequest: async (...args) => {
+        received = args;
+        return { request: { id: 'request-1', status: 'rejected' } };
+      },
+    }),
+  });
+
+  const result = await service.rejectMembershipRequest(
+    spvUser,
+    'request-1',
+    'location-2',
+  );
+
+  assert.deepEqual(received, [
+    'request-1',
+    'location-2',
+    'spv-1',
+    'reject',
+  ]);
+  assert.equal(result.status, 'rejected');
+});
+
+test('SPV cannot process a request outside its assigned branch or process it twice', async () => {
+  const service = createCustomerPortalService({
+    repository: createRepository({
+      processMembershipRequest: async () => ({ notFound: true }),
+    }),
+  });
+
   await assert.rejects(
-    service.completeMembershipRequest(spvUser, 'request-1', 'location-2'),
+    service.approveMembershipRequest(spvUser, 'request-1', 'location-2'),
     (error) => error instanceof CustomerPortalError && error.statusCode === 404,
   );
-  assert.deepEqual(completed, { id: 'request-1', locationId: 'location-2' });
+
+  const alreadyProcessedService = createCustomerPortalService({
+    repository: createRepository({
+      processMembershipRequest: async () => ({ alreadyProcessed: true }),
+    }),
+  });
+  await assert.rejects(
+    alreadyProcessedService.rejectMembershipRequest(
+      spvUser,
+      'request-1',
+      'location-2',
+    ),
+    (error) => error instanceof CustomerPortalError && error.statusCode === 409,
+  );
+});
+
+test('only SPVs assigned to a branch may process membership requests', async () => {
+  const service = createCustomerPortalService({
+    repository: createRepository(),
+  });
+
+  await assert.rejects(
+    service.approveMembershipRequest(customerUser, 'request-1', 'location-1'),
+    (error) => error instanceof CustomerPortalError && error.statusCode === 403,
+  );
+  await assert.rejects(
+    service.rejectMembershipRequest(spvUser, 'request-1', null),
+    (error) => error instanceof CustomerPortalError && error.statusCode === 403,
+  );
+});
+
+test('SPV approval fails when the customer or requested options are no longer active', async () => {
+  const service = createCustomerPortalService({
+    repository: createRepository({
+      processMembershipRequest: async () => ({ invalidOption: true }),
+    }),
+  });
+
+  await assert.rejects(
+    service.approveMembershipRequest(spvUser, 'request-1', 'location-1'),
+    (error) => error instanceof CustomerPortalError && error.statusCode === 409,
+  );
 });
 
 test('membership request endpoints reject unrelated roles', async () => {

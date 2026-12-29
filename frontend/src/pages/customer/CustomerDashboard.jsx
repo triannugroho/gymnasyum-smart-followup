@@ -19,6 +19,7 @@ function CustomerDashboard() {
   const [schedules, setSchedules] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
+  const [dashboardRefreshError, setDashboardRefreshError] = useState('');
   const [locations, setLocations] = useState([]);
   const [locationsLoading, setLocationsLoading] = useState(true);
   const [locationError, setLocationError] = useState('');
@@ -35,6 +36,7 @@ function CustomerDashboard() {
   const [isCancellingRequest, setIsCancellingRequest] = useState(false);
   const [requestError, setRequestError] = useState('');
   const [requestMessage, setRequestMessage] = useState('');
+  const hasPendingRequest = dashboard?.membershipRequest?.status === 'pending';
 
   useEffect(() => {
     let active = true;
@@ -62,6 +64,32 @@ function CustomerDashboard() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!hasPendingRequest) return undefined;
+    let active = true;
+    const refreshPendingRequest = async () => {
+      try {
+        const [dashboardResult, membershipResult] = await Promise.all([
+          getCustomerPortalDashboard(),
+          getCustomerPortalMemberships(),
+        ]);
+        if (!active) return;
+        setDashboard(dashboardResult.dashboard);
+        setMemberships(membershipResult.memberships || []);
+        setDashboardRefreshError('');
+      } catch (refreshError) {
+        if (active) setDashboardRefreshError(refreshError.message);
+      }
+    };
+    const intervalId = window.setInterval(refreshPendingRequest, 15000);
+    window.addEventListener('focus', refreshPendingRequest);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', refreshPendingRequest);
+    };
+  }, [hasPendingRequest]);
 
   useEffect(() => {
     let active = true;
@@ -192,7 +220,13 @@ function CustomerDashboard() {
   const activeMemberships = memberships.filter(
     (membership) => membership.isCurrent,
   );
-  const hasPendingRequest = dashboard?.membershipRequest?.status === 'pending';
+  const membershipRequestStatus = dashboard?.membershipRequest?.status;
+  const membershipRequestStatusClass = {
+    pending: 'pending',
+    cancelled: 'cancelled',
+    approved: 'approved',
+    rejected: 'rejected',
+  }[membershipRequestStatus] || 'completed';
 
   return (
     <section className="customer-dashboard">
@@ -205,6 +239,12 @@ function CustomerDashboard() {
       </header>
       {isLoading && <p role="status">{t('Memuat ringkasan dashboard...')}</p>}
       {errorMessage && <p role="alert">{t(errorMessage)}</p>}
+      {dashboardRefreshError && (
+        <p className="customer-dashboard__notice" role="status">
+          {t('Status pengajuan belum dapat disegarkan.')}{' '}
+          {t(dashboardRefreshError)}
+        </p>
+      )}
       {!isLoading && !errorMessage && dashboard && (
         <div className="customer-dashboard__content">
           <div className="customer-dashboard__metrics">
@@ -268,13 +308,7 @@ function CustomerDashboard() {
             )}
             {dashboard.membershipRequest && (
               <div
-                className={`customer-dashboard__request-status ${
-                  dashboard.membershipRequest.status === 'pending'
-                    ? 'customer-dashboard__request-status--pending'
-                    : dashboard.membershipRequest.status === 'cancelled'
-                      ? 'customer-dashboard__request-status--cancelled'
-                      : 'customer-dashboard__request-status--completed'
-                }`}
+                className={`customer-dashboard__request-status customer-dashboard__request-status--${membershipRequestStatusClass}`}
                 role="status"
               >
                 <div className="customer-dashboard__request-info">
@@ -283,7 +317,11 @@ function CustomerDashboard() {
                       ? t('Pengajuan membership menunggu tindak lanjut SPV.')
                       : dashboard.membershipRequest.status === 'cancelled'
                         ? t('Pengajuan membership dibatalkan.')
-                        : t('Pengajuan membership sudah ditindaklanjuti SPV.')}
+                        : dashboard.membershipRequest.status === 'approved'
+                          ? t('Pengajuan disetujui. Membership Anda aktif.')
+                          : dashboard.membershipRequest.status === 'rejected'
+                            ? t('Pengajuan ditolak. Anda dapat mengajukan paket kembali.')
+                            : t('Pengajuan membership sudah ditindaklanjuti SPV.')}
                   </strong>
                   <span>
                     {dashboard.membershipRequest.packageName}

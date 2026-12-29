@@ -102,6 +102,62 @@
   overflow-wrap: anywhere;
 }
 
+.spv-membership-request__actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.spv-membership-request__actions button,
+.spv-membership-decision-modal .app-modal__actions button {
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.spv-membership-request__actions .spv-membership-request__approve {
+  border-color: var(--accent-fill);
+  background: var(--accent-fill);
+  color: var(--text-on-accent);
+}
+
+.spv-membership-request__actions .spv-membership-request__reject,
+.spv-membership-decision-modal .app-modal__actions .spv-membership-request__reject {
+  border-color: var(--status-danger-border);
+  background: var(--status-danger-bg);
+  color: var(--status-danger-text);
+}
+
+.spv-membership-request__actions button:disabled,
+.spv-membership-decision-modal .app-modal__actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.spv-membership-decision-modal__content {
+  display: grid;
+  gap: 8px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.spv-membership-decision-modal__content p {
+  margin: 0 0 4px;
+}
+
+.spv-membership-decision-modal__content strong {
+  color: var(--text-primary);
+}
+
+.spv-membership-decision-modal__content span {
+  overflow-wrap: anywhere;
+}
+
 .spv-membership-requests__error,
 .spv-membership-requests__success {
   margin: 0 0 12px;
@@ -1287,8 +1343,12 @@
     flex-direction: column;
   }
 
-  .spv-membership-request > button {
+  .spv-membership-request__actions {
     width: 100%;
+  }
+
+  .spv-membership-request__actions button {
+    flex: 1 1 auto;
   }
 
   .spv-followups-panel {

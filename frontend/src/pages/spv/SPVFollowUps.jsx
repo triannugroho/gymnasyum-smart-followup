@@ -4,7 +4,8 @@ import {
   confirmFollowUpReply,
   createFollowUpActivity,
   dismissFollowUpRecommendation,
-  completeCustomerMembershipRequest,
+  approveCustomerMembershipRequest,
+  rejectCustomerMembershipRequest,
   generateFollowUpTaskDraft,
   generateFollowUpRecommendationDraft,
   getFollowupDraftStatus,
@@ -123,7 +124,8 @@ function SPVFollowUps({
   const [membershipRequestsLocationId, setMembershipRequestsLocationId] = useState('');
   const [membershipRequestsLoading, setMembershipRequestsLoading] = useState(true);
   const [membershipRequestsError, setMembershipRequestsError] = useState('');
-  const [completingMembershipRequestId, setCompletingMembershipRequestId] = useState('');
+  const [processingMembershipRequestId, setProcessingMembershipRequestId] = useState('');
+  const [membershipRequestDecision, setMembershipRequestDecision] = useState(null);
   const [membershipRequestMessage, setMembershipRequestMessage] = useState('');
   const [followupDraftStatus, setFollowupDraftStatus] = useState(null);
   const [recommendationDrafts, setRecommendationDrafts] = useState({});
@@ -476,22 +478,31 @@ function SPVFollowUps({
     }
   };
 
-  const handleCompleteMembershipRequest = async (requestId) => {
-    setCompletingMembershipRequestId(requestId);
+  const handleMembershipRequestDecision = async () => {
+    if (!membershipRequestDecision) return;
+    const { request, decision } = membershipRequestDecision;
+    setProcessingMembershipRequestId(request.id);
     setMembershipRequestsError('');
     setMembershipRequestMessage('');
     try {
-      await completeCustomerMembershipRequest(requestId);
+      if (decision === 'approve') {
+        await approveCustomerMembershipRequest(request.id);
+      } else {
+        await rejectCustomerMembershipRequest(request.id);
+      }
       setMembershipRequests((current) => (
-        current.filter((request) => request.id !== requestId)
+        current.filter((item) => item.id !== request.id)
       ));
       setMembershipRequestMessage(
-        t('Pengajuan ditandai sudah ditindaklanjuti. Membership tidak diaktifkan otomatis.'),
+        t(decision === 'approve'
+          ? 'Pengajuan disetujui dan membership customer telah diaktifkan.'
+          : 'Pengajuan ditolak. Customer dapat mengajukan paket kembali.'),
       );
+      setMembershipRequestDecision(null);
     } catch (completionError) {
       setMembershipRequestsError(completionError.message);
     } finally {
-      setCompletingMembershipRequestId('');
+      setProcessingMembershipRequestId('');
     }
   };
 
@@ -557,16 +568,30 @@ function SPVFollowUps({
                     {formatDateTime(request.createdAt)}
                   </small>
                 </div>
-                <button
-                  className="spv-followup-send-button"
-                  type="button"
-                  disabled={Boolean(completingMembershipRequestId)}
-                  onClick={() => handleCompleteMembershipRequest(request.id)}
-                >
-                  {completingMembershipRequestId === request.id
-                    ? t('Menyimpan...')
-                    : t('Tandai sudah ditindaklanjuti')}
-                </button>
+                <div className="spv-membership-request__actions">
+                  <button
+                    className="spv-membership-request__approve"
+                    type="button"
+                    disabled={Boolean(processingMembershipRequestId)}
+                    onClick={() => {
+                      setMembershipRequestsError('');
+                      setMembershipRequestDecision({ request, decision: 'approve' });
+                    }}
+                  >
+                    {t('Setujui')}
+                  </button>
+                  <button
+                    className="spv-membership-request__reject"
+                    type="button"
+                    disabled={Boolean(processingMembershipRequestId)}
+                    onClick={() => {
+                      setMembershipRequestsError('');
+                      setMembershipRequestDecision({ request, decision: 'reject' });
+                    }}
+                  >
+                    {t('Tolak')}
+                  </button>
+                </div>
               </article>
             ))}
           </div>
@@ -949,6 +974,56 @@ function SPVFollowUps({
           )}
         </div>
       </section>
+      {membershipRequestDecision && (
+        <Modal
+          open
+          title={t(membershipRequestDecision.decision === 'approve'
+            ? 'Konfirmasi persetujuan membership'
+            : 'Konfirmasi penolakan membership')}
+          onClose={() => {
+            setMembershipRequestDecision(null);
+            setMembershipRequestsError('');
+          }}
+          closeDisabled={Boolean(processingMembershipRequestId)}
+          size="small"
+          className="spv-membership-decision-modal"
+          actions={(
+            <button
+              type="button"
+              className={membershipRequestDecision.decision === 'approve'
+                ? 'primary'
+                : 'spv-membership-request__reject'}
+              disabled={Boolean(processingMembershipRequestId)}
+              onClick={handleMembershipRequestDecision}
+            >
+              {processingMembershipRequestId
+                ? t('Menyimpan...')
+                : t(membershipRequestDecision.decision === 'approve'
+                  ? 'Ya, setujui dan aktifkan'
+                  : 'Ya, tolak pengajuan')}
+            </button>
+          )}
+        >
+          <div className="spv-membership-decision-modal__content">
+            <p>
+              {membershipRequestDecision.decision === 'approve'
+                ? t('Pengajuan ini akan mengaktifkan membership selama 1 tahun mulai hari ini. Membership aktif customer di cabang yang sama akan dinonaktifkan.')
+                : t('Pengajuan ini akan ditolak dan customer dapat mengajukan paket kembali.')}
+            </p>
+            <strong>{membershipRequestDecision.request.customerName}</strong>
+            <span>
+              {membershipRequestDecision.request.packageName}
+              {' · '}
+              {membershipRequestDecision.request.locationName}
+            </span>
+            {membershipRequestsError && (
+              <p className="spv-membership-requests__error" role="alert">
+                {t(membershipRequestsError)}
+              </p>
+            )}
+          </div>
+        </Modal>
+      )}
       {selectedRecommendation && (
         <Modal
           open

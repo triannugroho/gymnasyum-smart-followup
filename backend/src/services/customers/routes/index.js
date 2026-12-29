@@ -20,7 +20,8 @@ import {
   createPortalMembershipRequest,
   cancelPortalMembershipRequest,
   getMembershipRequests,
-  completeMembershipRequest,
+  approveMembershipRequest,
+  rejectMembershipRequest,
   getPortalSchedules,
   getPortalAttendance,
   getPortalReminders,
@@ -124,9 +125,14 @@ router.use(authentication, authorization('spv'), requireAssignedLocation);
 
 router.get('/membership-requests', getMembershipRequests);
 router.post(
-  '/membership-requests/:id/complete',
+  '/membership-requests/:id/approve',
   validate(membershipRequestIdSchema, 'params'),
-  completeMembershipRequest,
+  approveMembershipRequest,
+);
+router.post(
+  '/membership-requests/:id/reject',
+  validate(membershipRequestIdSchema, 'params'),
+  rejectMembershipRequest,
 );
 router.get('/', validate(listCustomerSchema, 'query'), getCustomers);
 router.get('/:id', validateId, getCustomerById);

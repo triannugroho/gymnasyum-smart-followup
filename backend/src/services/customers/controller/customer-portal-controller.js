@@ -91,13 +91,23 @@ const getMembershipRequests = handle(
   'requests',
 );
 
-const completeMembershipRequest = handle(
-  (req) => CustomerPortalService.completeMembershipRequest(
+const approveMembershipRequest = handle(
+  (req) => CustomerPortalService.approveMembershipRequest(
     req.user,
     req.validated.id,
     req.gymLocationId,
   ),
-  'Pengajuan membership berhasil ditindaklanjuti.',
+  'Pengajuan membership disetujui dan membership berhasil diaktifkan.',
+  'request',
+);
+
+const rejectMembershipRequest = handle(
+  (req) => CustomerPortalService.rejectMembershipRequest(
+    req.user,
+    req.validated.id,
+    req.gymLocationId,
+  ),
+  'Pengajuan membership ditolak.',
   'request',
 );
 
@@ -129,7 +139,8 @@ export {
   createPortalMembershipRequest,
   cancelPortalMembershipRequest,
   getMembershipRequests,
-  completeMembershipRequest,
+  approveMembershipRequest,
+  rejectMembershipRequest,
   getPortalSchedules,
   getPortalAttendance,
   getPortalReminders,

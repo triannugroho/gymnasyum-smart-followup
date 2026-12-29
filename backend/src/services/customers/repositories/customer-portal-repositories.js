@@ -278,27 +278,144 @@ const findPendingMembershipRequestsByLocationId = async (locationId) => {
   return result.rows;
 };
 
-const completeMembershipRequest = async (id, locationId) => {
-  const result = await pool.query(
-    `UPDATE customer_membership_requests
-     SET status = 'completed', updated_at = NOW()
-     WHERE id = $1
-       AND gym_location_id = $2
-       AND status = 'pending'
-     RETURNING id, status, updated_at AS "updatedAt"`,
-    [id, locationId],
-  );
-  if (result.rowCount) return { request: result.rows[0] };
+const processMembershipRequest = async (
+  id,
+  locationId,
+  supervisorId,
+  decision,
+) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const requestResult = await client.query(
+      `SELECT request.id, request.customer_id AS "customerId",
+         request.gym_location_id AS "locationId",
+         request.package_id AS "packageId",
+         request.trainer_id AS "trainerId",
+         request.status,
+         customer.status AS "customerStatus"
+       FROM customer_membership_requests request
+       JOIN customers customer ON customer.id = request.customer_id
+       WHERE request.id = $1 AND request.gym_location_id = $2
+       FOR UPDATE OF request, customer`,
+      [id, locationId],
+    );
+    if (!requestResult.rowCount) {
+      await client.query('ROLLBACK');
+      return { notFound: true };
+    }
 
-  const existing = await pool.query(
-    `SELECT status
-     FROM customer_membership_requests
-     WHERE id = $1 AND gym_location_id = $2`,
-    [id, locationId],
-  );
-  return existing.rowCount
-    ? { alreadyCompleted: true }
-    : { notFound: true };
+    const request = requestResult.rows[0];
+    if (request.status !== 'pending') {
+      await client.query('ROLLBACK');
+      return { alreadyProcessed: true };
+    }
+
+    if (decision === 'reject') {
+      const rejected = await client.query(
+        `UPDATE customer_membership_requests
+         SET status = 'rejected', updated_at = NOW()
+         WHERE id = $1 AND gym_location_id = $2 AND status = 'pending'
+         RETURNING id, status, updated_at AS "updatedAt"`,
+        [id, locationId],
+      );
+      await client.query('COMMIT');
+      return { request: rejected.rows[0] };
+    }
+
+    if (request.customerStatus !== 'active') {
+      await client.query('ROLLBACK');
+      return { invalidOption: true };
+    }
+
+    const optionResult = await client.query(
+      `SELECT package.session_quota
+       FROM gym_locations location
+       JOIN gym_location_packages package_mapping
+         ON package_mapping.gym_location_id = location.id
+         AND package_mapping.is_available = TRUE
+       JOIN schedule_packages package
+         ON package.id = package_mapping.package_id
+         AND package.archived_at IS NULL
+       JOIN gym_location_trainers trainer_mapping
+         ON trainer_mapping.gym_location_id = location.id
+         AND trainer_mapping.is_available = TRUE
+       JOIN schedule_trainers trainer
+         ON trainer.id = trainer_mapping.trainer_id
+         AND trainer.is_active = TRUE
+         AND trainer.archived_at IS NULL
+       WHERE location.id = $1
+         AND location.status = 'active'
+         AND package.id = $2
+         AND trainer.id = $3
+       FOR SHARE OF location, package_mapping, package,
+         trainer_mapping, trainer`,
+      [request.locationId, request.packageId, request.trainerId],
+    );
+    if (!optionResult.rowCount) {
+      await client.query('ROLLBACK');
+      return { invalidOption: true };
+    }
+
+    await client.query(
+      `UPDATE customer_memberships
+       SET status = 'inactive', updated_at = NOW()
+       WHERE customer_id = $1
+         AND gym_location_id = $2
+         AND status = 'active'`,
+      [request.customerId, request.locationId],
+    );
+
+    const membershipResult = await client.query(
+      `WITH approval_date AS (
+         SELECT (clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date
+           AS start_date
+       )
+       INSERT INTO customer_memberships (
+         customer_id, gym_location_id, membership_package_id,
+         membership_class_id, trainer_id, membership_start,
+         membership_end, session_quota, contact_permission, status,
+         created_by
+       )
+       SELECT $1, $2, $3, NULL, $4, approval_date.start_date,
+         (approval_date.start_date + INTERVAL '1 year')::date,
+         $5, FALSE, 'active', $6
+       FROM approval_date
+       RETURNING id`,
+      [
+        request.customerId,
+        request.locationId,
+        request.packageId,
+        request.trainerId,
+        optionResult.rows[0].session_quota,
+        supervisorId,
+      ],
+    );
+
+    const approved = await client.query(
+      `UPDATE customer_membership_requests
+       SET status = 'approved', updated_at = NOW()
+       WHERE id = $1 AND gym_location_id = $2 AND status = 'pending'
+       RETURNING id, status, updated_at AS "updatedAt"`,
+      [id, locationId],
+    );
+    if (!approved.rowCount) {
+      throw new Error('Membership request changed during approval.');
+    }
+
+    await client.query('COMMIT');
+    return {
+      request: {
+        ...approved.rows[0],
+        membershipId: membershipResult.rows[0].id,
+      },
+    };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 };
 
 const cancelMembershipRequest = async (customerId, id) => {
@@ -558,7 +675,7 @@ const CustomerPortalRepositories = {
   findMembershipOptionsByLocationId,
   createMembershipRequest,
   findPendingMembershipRequestsByLocationId,
-  completeMembershipRequest,
+  processMembershipRequest,
   cancelMembershipRequest,
   findPortalMembershipsByUserId,
   findPortalDashboardByUserId,

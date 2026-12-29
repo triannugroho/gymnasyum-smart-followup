@@ -258,9 +258,15 @@ export const getCustomerPortalSchedules = () =>
 export const getCustomerMembershipRequests = () =>
   apiRequest('/customers/membership-requests');
 
-export const completeCustomerMembershipRequest = (id) =>
+export const approveCustomerMembershipRequest = (id) =>
   apiRequest(
-    `/customers/membership-requests/${encodeURIComponent(id)}/complete`,
+    `/customers/membership-requests/${encodeURIComponent(id)}/approve`,
+    { method: 'POST' },
+  );
+
+export const rejectCustomerMembershipRequest = (id) =>
+  apiRequest(
+    `/customers/membership-requests/${encodeURIComponent(id)}/reject`,
     { method: 'POST' },
   );
 
