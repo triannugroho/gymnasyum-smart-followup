@@ -4,12 +4,14 @@ import {
   confirmFollowUpReply,
   createFollowUpActivity,
   dismissFollowUpRecommendation,
+  completeCustomerMembershipRequest,
   generateFollowUpTaskDraft,
   generateFollowUpRecommendationDraft,
   getFollowupDraftStatus,
   getFollowUpRecommendations,
   getFollowUpHistory,
   getFollowUpSentMessages,
+  getCustomerMembershipRequests,
   getFollowUps,
 } from '../../services/api';
 import {
@@ -117,6 +119,12 @@ function SPVFollowUps({
   const [sentMessagesLoading, setSentMessagesLoading] = useState(true);
   const [sentMessagesError, setSentMessagesError] = useState('');
   const [recommendations, setRecommendations] = useState([]);
+  const [membershipRequests, setMembershipRequests] = useState([]);
+  const [membershipRequestsLocationId, setMembershipRequestsLocationId] = useState('');
+  const [membershipRequestsLoading, setMembershipRequestsLoading] = useState(true);
+  const [membershipRequestsError, setMembershipRequestsError] = useState('');
+  const [completingMembershipRequestId, setCompletingMembershipRequestId] = useState('');
+  const [membershipRequestMessage, setMembershipRequestMessage] = useState('');
   const [followupDraftStatus, setFollowupDraftStatus] = useState(null);
   const [recommendationDrafts, setRecommendationDrafts] = useState({});
   const [recommendationDraftMetadata, setRecommendationDraftMetadata] = useState({});
@@ -218,6 +226,30 @@ function SPVFollowUps({
       })
       .finally(() => {
         if (active) setReviewDataLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [currentUserLocationId]);
+
+  useEffect(() => {
+    let active = true;
+    getCustomerMembershipRequests()
+      .then((data) => {
+        if (active) {
+          setMembershipRequests(data.requests || []);
+          setMembershipRequestsLocationId(currentUserLocationId || '');
+          setMembershipRequestsError('');
+        }
+      })
+      .catch((loadError) => {
+        if (active) {
+          setMembershipRequestsLocationId(currentUserLocationId || '');
+          setMembershipRequestsError(loadError.message);
+        }
+      })
+      .finally(() => {
+        if (active) setMembershipRequestsLoading(false);
       });
     return () => {
       active = false;
@@ -444,6 +476,25 @@ function SPVFollowUps({
     }
   };
 
+  const handleCompleteMembershipRequest = async (requestId) => {
+    setCompletingMembershipRequestId(requestId);
+    setMembershipRequestsError('');
+    setMembershipRequestMessage('');
+    try {
+      await completeCustomerMembershipRequest(requestId);
+      setMembershipRequests((current) => (
+        current.filter((request) => request.id !== requestId)
+      ));
+      setMembershipRequestMessage(
+        t('Pengajuan ditandai sudah ditindaklanjuti. Membership tidak diaktifkan otomatis.'),
+      );
+    } catch (completionError) {
+      setMembershipRequestsError(completionError.message);
+    } finally {
+      setCompletingMembershipRequestId('');
+    }
+  };
+
   const statusEvents = historyEvents.filter(
     (event) => event.eventType === 'status',
   );
@@ -453,6 +504,12 @@ function SPVFollowUps({
   const otherEvents = historyEvents.filter(
     (event) => !['status', 'activity'].includes(event.eventType),
   );
+  const visibleMembershipRequests = membershipRequestsLocationId
+    === (currentUserLocationId || '')
+    ? membershipRequests
+    : [];
+  const isMembershipRequestsLoading = membershipRequestsLoading
+    || membershipRequestsLocationId !== (currentUserLocationId || '');
   return (
     <div className="spv-followups">
       <div className="spv-followups-heading">
@@ -462,6 +519,55 @@ function SPVFollowUps({
           <p>{t('Kelola seluruh tindak lanjut member dari satu tempat.')}</p>
         </div>
       </div>
+
+      <section className="spv-followups-panel spv-membership-requests">
+        <div className="spv-membership-requests__heading">
+          <div>
+            <span className="spv-section-label">{t('CUSTOMER PORTAL')}</span>
+            <h2>{t('Pengajuan paket membership')}</h2>
+            <p>{t('Pengajuan customer masuk ke antrean cabang tanpa mengaktifkan membership atau mencatat pembayaran.')}</p>
+          </div>
+          <span className="spv-membership-requests__count">
+            {formatNumber(visibleMembershipRequests.length)}
+          </span>
+        </div>
+        {membershipRequestsError && <p className="spv-membership-requests__error" role="alert">{t(membershipRequestsError)}</p>}
+        {membershipRequestMessage && <p className="spv-membership-requests__success" role="status">{membershipRequestMessage}</p>}
+        {isMembershipRequestsLoading ? (
+          <div className="spv-followups-empty"><strong>{t('Memuat pengajuan membership...')}</strong></div>
+        ) : visibleMembershipRequests.length ? (
+          <div className="spv-membership-requests__list">
+            {visibleMembershipRequests.map((request) => (
+              <article className="spv-membership-request" key={request.id}>
+                <div className="spv-membership-request__details">
+                  <strong>{request.customerName}</strong>
+                  <span>{request.phone}</span>
+                  <span>{request.packageName}</span>
+                  <small>
+                    {request.locationName}
+                    {' · '}
+                    {formatDateTime(request.createdAt)}
+                  </small>
+                </div>
+                <button
+                  className="spv-followup-send-button"
+                  type="button"
+                  disabled={Boolean(completingMembershipRequestId)}
+                  onClick={() => handleCompleteMembershipRequest(request.id)}
+                >
+                  {completingMembershipRequestId === request.id
+                    ? t('Menyimpan...')
+                    : t('Tandai sudah ditindaklanjuti')}
+                </button>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="spv-followups-empty">
+            <strong>{t('Belum ada pengajuan membership yang menunggu tindak lanjut.')}</strong>
+          </div>
+        )}
+      </section>
 
       <section className="spv-followups-panel">
         <div className="spv-followups-tabs">

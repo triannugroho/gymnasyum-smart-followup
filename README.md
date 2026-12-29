@@ -16,7 +16,9 @@ WhatsApp secara langsung.
     follow-up, memverifikasi balasan member, serta mengelola jadwal dan
     absensi cabang.
   - **Customer:** melihat profil, membership, jadwal, attendance, dan reminder
-    miliknya.
+    miliknya, serta mengajukan paket aktif dari cabang yang dipilih. Pengajuan
+    masuk ke antrean SPV dan tidak mengaktifkan membership atau mencatat
+    pembayaran.
 - **Follow-up dan reminder:** mencatat proses tindak lanjut mulai dari belum
   dikirim, menunggu verifikasi balasan, hingga selesai.
 

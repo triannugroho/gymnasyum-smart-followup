@@ -183,6 +183,169 @@
   line-height: 1.55;
 }
 
+.customer-dashboard__request-status {
+  display: grid;
+  gap: 5px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  line-height: 1.45;
+}
+
+.customer-dashboard__request-status span {
+  color: var(--text-secondary);
+}
+
+.customer-dashboard__request-status--pending {
+  border-color: color-mix(in srgb, var(--warning-color) 45%, var(--border-color));
+}
+
+.customer-dashboard__request-status--completed {
+  border-color: color-mix(in srgb, var(--success-color) 45%, var(--border-color));
+}
+
+.customer-dashboard__membership-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.customer-dashboard__membership-actions > span {
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+}
+
+.customer-dashboard__primary-button,
+.customer-dashboard__secondary-button,
+.customer-dashboard__location-option {
+  min-height: 40px;
+  padding: 9px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.customer-dashboard__primary-button {
+  border-color: var(--accent-color);
+  background: var(--accent-color);
+  color: var(--text-on-accent);
+}
+
+.customer-dashboard__primary-button:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.customer-dashboard__secondary-button:hover:not(:disabled),
+.customer-dashboard__location-option:hover {
+  border-color: var(--accent-color);
+  background: var(--bg-hover);
+}
+
+.customer-dashboard__primary-button:disabled,
+.customer-dashboard__secondary-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.customer-dashboard__primary-button:focus-visible,
+.customer-dashboard__secondary-button:focus-visible,
+.customer-dashboard__location-option:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+
+.customer-dashboard__membership-picker {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  padding: clamp(15px, 2vw, 20px);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  background: var(--bg-secondary);
+}
+
+.customer-dashboard__membership-picker h3,
+.customer-dashboard__package-card h4 {
+  margin: 0;
+}
+
+.customer-dashboard__membership-picker .customer-dashboard__section-heading p {
+  margin-top: 5px;
+}
+
+.customer-dashboard__location-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.customer-dashboard__location-option.is-selected {
+  border-color: var(--accent-color);
+  background: color-mix(in srgb, var(--accent-color) 17%, var(--bg-card));
+  color: var(--accent-ink);
+}
+
+.customer-dashboard__package-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 11px;
+}
+
+.customer-dashboard__package-card {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 11px;
+  background: var(--bg-card);
+}
+
+.customer-dashboard__package-card > div {
+  min-width: 0;
+}
+
+.customer-dashboard__package-card h4 {
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.customer-dashboard__package-card p {
+  margin-top: 5px;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+}
+
+.customer-dashboard__notice--error {
+  border-color: var(--status-danger-border);
+  color: var(--status-danger-text);
+}
+
+.customer-dashboard__confirmation {
+  display: grid;
+  gap: 10px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.customer-dashboard__confirmation strong {
+  color: var(--text-primary);
+  font-size: 1.05rem;
+}
+
+.customer-dashboard__confirmation small {
+  color: var(--text-secondary);
+}
+
 @media (max-width: 520px) {
   .customer-dashboard {
     gap: 14px;
@@ -214,5 +377,16 @@
   .customer-dashboard__detail-card dl > div {
     grid-template-columns: minmax(0, 1fr);
     gap: 3px;
+  }
+
+  .customer-dashboard__membership-actions,
+  .customer-dashboard__package-card {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .customer-dashboard__package-card button,
+  .customer-dashboard__membership-actions button {
+    width: 100%;
   }
 }

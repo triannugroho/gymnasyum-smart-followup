@@ -16,6 +16,10 @@ import {
   getPortalProfile,
   getPortalMemberships,
   getPortalDashboard,
+  getPortalMembershipOptions,
+  createPortalMembershipRequest,
+  getMembershipRequests,
+  completeMembershipRequest,
   getPortalSchedules,
   getPortalAttendance,
   getPortalReminders,
@@ -26,6 +30,9 @@ import {
   updateCustomerSchema,
   customerIdSchema,
   listCustomerSchema,
+  membershipOptionsQuerySchema,
+  createMembershipRequestSchema,
+  membershipRequestIdSchema,
 } from '../validator/schema.js';
 
 const router = Router();
@@ -73,6 +80,20 @@ router.get(
   getPortalDashboard,
 );
 router.get(
+  '/me/membership-options',
+  authentication,
+  authorization('customer'),
+  validate(membershipOptionsQuerySchema, 'query'),
+  getPortalMembershipOptions,
+);
+router.post(
+  '/me/membership-requests',
+  authentication,
+  authorization('customer'),
+  validate(createMembershipRequestSchema),
+  createPortalMembershipRequest,
+);
+router.get(
   '/me/schedules',
   authentication,
   authorization('customer'),
@@ -93,6 +114,12 @@ router.get(
 
 router.use(authentication, authorization('spv'), requireAssignedLocation);
 
+router.get('/membership-requests', getMembershipRequests);
+router.post(
+  '/membership-requests/:id/complete',
+  validate(membershipRequestIdSchema, 'params'),
+  completeMembershipRequest,
+);
 router.get('/', validate(listCustomerSchema, 'query'), getCustomers);
 router.get('/:id', validateId, getCustomerById);
 router.post('/', validate(createCustomerSchema), createCustomer);

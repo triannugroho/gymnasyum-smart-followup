@@ -54,6 +54,43 @@ const getPortalDashboard = handle(
   'dashboard',
 );
 
+const getPortalMembershipOptions = handle(
+  (req) => CustomerPortalService.getMembershipOptions(
+    req.user,
+    req.validated.location_id,
+  ),
+  'Active membership options retrieved successfully.',
+  'options',
+);
+
+const createPortalMembershipRequest = handle(
+  (req) => CustomerPortalService.createMembershipRequest(req.user, {
+    locationId: req.validated.location_id,
+    packageId: req.validated.package_id,
+  }),
+  'Pengajuan membership berhasil dikirim ke SPV cabang.',
+  'request',
+);
+
+const getMembershipRequests = handle(
+  (req) => CustomerPortalService.getMembershipRequests(
+    req.user,
+    req.gymLocationId,
+  ),
+  'Pengajuan membership retrieved successfully.',
+  'requests',
+);
+
+const completeMembershipRequest = handle(
+  (req) => CustomerPortalService.completeMembershipRequest(
+    req.user,
+    req.validated.id,
+    req.gymLocationId,
+  ),
+  'Pengajuan membership berhasil ditindaklanjuti.',
+  'request',
+);
+
 const getPortalSchedules = handle(
   (req) => CustomerPortalService.getSchedules(req.user.id),
   'Customer schedules retrieved successfully.',
@@ -78,6 +115,10 @@ export {
   getPortalProfile,
   getPortalMemberships,
   getPortalDashboard,
+  getPortalMembershipOptions,
+  createPortalMembershipRequest,
+  getMembershipRequests,
+  completeMembershipRequest,
   getPortalSchedules,
   getPortalAttendance,
   getPortalReminders,

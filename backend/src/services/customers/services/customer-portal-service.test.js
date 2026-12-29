@@ -1,0 +1,194 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  createCustomerPortalService,
+  CustomerPortalError,
+} from './customer-portal-service.js';
+
+const customerUser = { id: 'user-1', role: 'customer' };
+const spvUser = { id: 'spv-1', role: 'spv' };
+
+const createRepository = (overrides = {}) => ({
+  findPortalCustomerByUserId: async () => ({ id: 'customer-1' }),
+  findMembershipOptionsByLocationId: async () => ({
+    locationId: 'location-1',
+    locationName: 'Gymnasium Bintaro',
+    packages: [{ id: 'package-1', name: 'Paket 8 Sesi' }],
+  }),
+  createMembershipRequest: async () => ({
+    request: { id: 'request-1', status: 'pending' },
+  }),
+  findPendingMembershipRequestsByLocationId: async () => [],
+  completeMembershipRequest: async () => ({
+    request: { id: 'request-1', status: 'completed' },
+  }),
+  ...overrides,
+});
+
+test('customer membership catalog requires a linked customer account', async () => {
+  const repository = createRepository({
+    findPortalCustomerByUserId: async () => null,
+  });
+  const service = createCustomerPortalService({ repository });
+
+  await assert.rejects(
+    service.getMembershipOptions(customerUser, 'location-1'),
+    (error) => error instanceof CustomerPortalError && error.statusCode === 404,
+  );
+});
+
+test('customer membership catalog returns only the selected branch options', async () => {
+  let queriedLocation;
+  const service = createCustomerPortalService({
+    repository: createRepository({
+      findMembershipOptionsByLocationId: async (locationId) => {
+        queriedLocation = locationId;
+        return {
+          locationId,
+          locationName: 'Gymnasium Kemang',
+          packages: [{ id: 'package-2', name: 'Paket 12 Sesi' }],
+        };
+      },
+    }),
+  });
+
+  const options = await service.getMembershipOptions(customerUser, 'location-2');
+
+  assert.equal(queriedLocation, 'location-2');
+  assert.equal(options.locationName, 'Gymnasium Kemang');
+  assert.deepEqual(options.packages, [
+    { id: 'package-2', name: 'Paket 12 Sesi' },
+  ]);
+});
+
+test('customer membership requests use the authenticated customer and chosen branch/package', async () => {
+  let received;
+  const repository = createRepository({
+    createMembershipRequest: async (request) => {
+      received = request;
+      return { request: { id: 'request-1', status: 'pending' } };
+    },
+  });
+  const service = createCustomerPortalService({ repository });
+
+  const result = await service.createMembershipRequest(customerUser, {
+    locationId: 'location-1',
+    packageId: 'package-1',
+  });
+
+  assert.deepEqual(received, {
+    userId: 'user-1',
+    locationId: 'location-1',
+    packageId: 'package-1',
+  });
+  assert.equal(result.status, 'pending');
+});
+
+test('customer cannot submit a package that is not active in the selected branch', async () => {
+  const service = createCustomerPortalService({
+    repository: createRepository({
+      createMembershipRequest: async () => ({ invalidOption: true }),
+    }),
+  });
+
+  await assert.rejects(
+    service.createMembershipRequest(customerUser, {
+      locationId: 'location-2',
+      packageId: 'package-1',
+    }),
+    (error) => error instanceof CustomerPortalError && error.statusCode === 400,
+  );
+});
+
+test('a customer can have only one pending membership request', async () => {
+  const service = createCustomerPortalService({
+    repository: createRepository({
+      createMembershipRequest: async () => ({ pendingRequestExists: true }),
+    }),
+  });
+
+  await assert.rejects(
+    service.createMembershipRequest(customerUser, {
+      locationId: 'location-1',
+      packageId: 'package-1',
+    }),
+    (error) => error instanceof CustomerPortalError && error.statusCode === 409,
+  );
+});
+
+test('SPV membership request queue is limited to the assigned branch', async () => {
+  let queriedLocation;
+  const service = createCustomerPortalService({
+    repository: createRepository({
+      findPendingMembershipRequestsByLocationId: async (locationId) => {
+        queriedLocation = locationId;
+        return [{ id: 'request-1', locationId }];
+      },
+    }),
+  });
+
+  const result = await service.getMembershipRequests(spvUser, 'location-2');
+
+  assert.equal(queriedLocation, 'location-2');
+  assert.deepEqual(result, [{ id: 'request-1', locationId: 'location-2' }]);
+});
+
+test('SPV cannot complete a request outside its assigned branch', async () => {
+  let completed;
+  const service = createCustomerPortalService({
+    repository: createRepository({
+      completeMembershipRequest: async (id, locationId) => {
+        completed = { id, locationId };
+        return { notFound: true };
+      },
+    }),
+  });
+
+  await assert.rejects(
+    service.completeMembershipRequest(spvUser, 'request-1', 'location-2'),
+    (error) => error instanceof CustomerPortalError && error.statusCode === 404,
+  );
+  assert.deepEqual(completed, { id: 'request-1', locationId: 'location-2' });
+});
+
+test('membership request endpoints reject unrelated roles', async () => {
+  const service = createCustomerPortalService({
+    repository: createRepository(),
+  });
+
+  await assert.rejects(
+    service.createMembershipRequest({ id: 'admin-1', role: 'admin' }, {
+      locationId: 'location-1',
+      packageId: 'package-1',
+    }),
+    (error) => error instanceof CustomerPortalError && error.statusCode === 403,
+  );
+});
+
+test('customer dashboard includes the latest membership request status', async () => {
+  const service = createCustomerPortalService({
+    repository: createRepository({
+      findPortalDashboardByUserId: async () => ({
+        activeMembershipCount: 0,
+        upcomingScheduleCount: 0,
+        totalVisits: 0,
+        lastVisitAt: null,
+        membershipRequest: {
+          id: 'request-1',
+          status: 'pending',
+          locationId: 'location-1',
+          locationName: 'Gymnasium Bintaro',
+          packageId: 'package-1',
+          packageName: 'Paket 8 Sesi',
+          createdAt: '2026-01-01T00:00:00.000Z',
+        },
+      }),
+    }),
+  });
+
+  const dashboard = await service.getDashboard(customerUser.id);
+
+  assert.equal(dashboard.membershipRequest.status, 'pending');
+  assert.equal(dashboard.membershipRequest.locationName, 'Gymnasium Bintaro');
+  assert.equal(dashboard.membershipRequest.packageName, 'Paket 8 Sesi');
+});

@@ -47,6 +47,7 @@ const eligibleScheduleConditions = `
       ON membership_package.id = membership.membership_package_id
     WHERE membership.customer_id = customer.id
       AND ${activeMembershipConditions}
+      AND membership.gym_location_id = schedule.gym_location_id
       AND (
         (
           schedule.type = 'group_class'
@@ -120,6 +121,156 @@ const findPortalCustomerByUserId = async (userId) => {
   return result.rows[0] || null;
 };
 
+const findMembershipOptionsByLocationId = async (locationId) => {
+  const result = await pool.query(
+    `SELECT location.id AS "locationId",
+       location.name AS "locationName",
+       package.id AS "packageId",
+       package.name AS "packageName",
+       package.usage_type AS "usageType",
+       package.session_quota AS "sessionQuota"
+     FROM gym_locations location
+     LEFT JOIN gym_location_packages mapping
+       ON mapping.gym_location_id = location.id
+       AND mapping.is_available = TRUE
+     LEFT JOIN schedule_packages package
+       ON package.id = mapping.package_id
+       AND package.archived_at IS NULL
+     WHERE location.id = $1
+       AND location.status = 'active'
+     ORDER BY package.name NULLS LAST`,
+    [locationId],
+  );
+  if (!result.rowCount) return null;
+  const [first] = result.rows;
+  return {
+    locationId: first.locationId,
+    locationName: first.locationName,
+    packages: result.rows
+      .filter((row) => row.packageId)
+      .map((row) => ({
+        id: row.packageId,
+        name: row.packageName,
+        usageType: row.usageType,
+        sessionQuota: row.sessionQuota,
+      })),
+  };
+};
+
+const createMembershipRequest = async ({
+  userId,
+  locationId,
+  packageId,
+}) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const customerResult = await client.query(
+      `SELECT id
+       FROM customers
+       WHERE user_id = $1 AND status = 'active'`,
+      [userId],
+    );
+    if (!customerResult.rowCount) {
+      await client.query('ROLLBACK');
+      return { customerNotFound: true };
+    }
+
+    const optionResult = await client.query(
+      `SELECT location.id, package.id AS package_id
+       FROM gym_locations location
+       JOIN gym_location_packages mapping
+         ON mapping.gym_location_id = location.id
+         AND mapping.is_available = TRUE
+       JOIN schedule_packages package
+         ON package.id = mapping.package_id
+         AND package.archived_at IS NULL
+       WHERE location.id = $1
+         AND location.status = 'active'
+         AND package.id = $2`,
+      [locationId, packageId],
+    );
+    if (!optionResult.rowCount) {
+      await client.query('ROLLBACK');
+      return { invalidOption: true };
+    }
+
+    const pendingResult = await client.query(
+      `SELECT id
+       FROM customer_membership_requests
+       WHERE customer_id = $1 AND status = 'pending'
+       LIMIT 1`,
+      [customerResult.rows[0].id],
+    );
+    if (pendingResult.rowCount) {
+      await client.query('ROLLBACK');
+      return { pendingRequestExists: true };
+    }
+
+    const requestResult = await client.query(
+      `INSERT INTO customer_membership_requests
+         (customer_id, gym_location_id, package_id)
+       VALUES ($1, $2, $3)
+       RETURNING id, customer_id AS "customerId",
+         gym_location_id AS "locationId", package_id AS "packageId",
+         status, created_at AS "createdAt"`,
+      [customerResult.rows[0].id, locationId, packageId],
+    );
+    await client.query('COMMIT');
+    return { request: requestResult.rows[0] };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    if (error.code === '23505') return { pendingRequestExists: true };
+    throw error;
+  } finally {
+    client.release();
+  }
+};
+
+const findPendingMembershipRequestsByLocationId = async (locationId) => {
+  const result = await pool.query(
+    `SELECT request.id,
+       customer.name AS "customerName",
+       customer.phone,
+       package.name AS "packageName",
+       location.name AS "locationName",
+       request.created_at AS "createdAt"
+     FROM customer_membership_requests request
+     JOIN customers customer ON customer.id = request.customer_id
+     JOIN schedule_packages package ON package.id = request.package_id
+     JOIN gym_locations location ON location.id = request.gym_location_id
+     WHERE request.gym_location_id = $1
+       AND request.status = 'pending'
+       AND customer.status = 'active'
+     ORDER BY request.created_at, request.id`,
+    [locationId],
+  );
+  return result.rows;
+};
+
+const completeMembershipRequest = async (id, locationId) => {
+  const result = await pool.query(
+    `UPDATE customer_membership_requests
+     SET status = 'completed', updated_at = NOW()
+     WHERE id = $1
+       AND gym_location_id = $2
+       AND status = 'pending'
+     RETURNING id, status, updated_at AS "updatedAt"`,
+    [id, locationId],
+  );
+  if (result.rowCount) return { request: result.rows[0] };
+
+  const existing = await pool.query(
+    `SELECT status
+     FROM customer_membership_requests
+     WHERE id = $1 AND gym_location_id = $2`,
+    [id, locationId],
+  );
+  return existing.rowCount
+    ? { alreadyCompleted: true }
+    : { notFound: true };
+};
+
 const findPortalMembershipsByUserId = async (userId) => {
   const result = await pool.query(
     `SELECT membership.id,
@@ -128,6 +279,7 @@ const findPortalMembershipsByUserId = async (userId) => {
          membership.package_name_snapshot
        ) AS "packageName",
        membership_class.name AS "className",
+       location.name AS "locationName",
        membership.membership_start::text AS "membershipStart",
        membership.membership_end::text AS "membershipEnd",
        membership.status,
@@ -139,6 +291,8 @@ const findPortalMembershipsByUserId = async (userId) => {
        ON membership_package.id = membership.membership_package_id
      LEFT JOIN schedule_classes membership_class
        ON membership_class.id = membership.membership_class_id
+     LEFT JOIN gym_locations location
+       ON location.id = membership.gym_location_id
      WHERE customer.user_id = $1
        AND customer.status = 'active'
      ORDER BY membership.membership_end DESC, membership.created_at DESC`,
@@ -170,19 +324,78 @@ const findPortalDashboardByUserId = async (userId) => {
          WHERE ${eligibleScheduleConditions}
        ) AS "upcomingScheduleCount",
        (
-         SELECT COUNT(attendance.id)::int
+         SELECT COUNT(DISTINCT attendance.id)::int
          FROM attendances attendance
          JOIN linked_customer customer
            ON customer.id = attendance.customer_id
+         JOIN schedules schedule
+           ON schedule.id = attendance.schedule_id
          WHERE attendance.status IN ('present', 'late')
+           AND EXISTS (
+             SELECT 1
+             FROM customer_memberships membership
+             LEFT JOIN schedule_packages membership_package
+               ON membership_package.id = membership.membership_package_id
+             WHERE membership.customer_id = customer.id
+               AND ${activeMembershipConditions}
+               AND membership.gym_location_id = schedule.gym_location_id
+               AND (
+                 (
+                   schedule.type = 'group_class'
+                   AND membership.membership_class_id = schedule.class_id
+                 )
+                 OR (
+                   schedule.type = 'personal_training'
+                   AND membership_package.usage_type = 'personal_training'
+                 )
+               )
+           )
        ) AS "totalVisits",
        (
          SELECT MAX(COALESCE(attendance.checked_in_at, attendance.created_at))
          FROM attendances attendance
          JOIN linked_customer customer
            ON customer.id = attendance.customer_id
+         JOIN schedules schedule
+           ON schedule.id = attendance.schedule_id
          WHERE attendance.status IN ('present', 'late')
-       ) AS "lastVisitAt"
+           AND EXISTS (
+             SELECT 1
+             FROM customer_memberships membership
+             LEFT JOIN schedule_packages membership_package
+               ON membership_package.id = membership.membership_package_id
+             WHERE membership.customer_id = customer.id
+               AND ${activeMembershipConditions}
+               AND membership.gym_location_id = schedule.gym_location_id
+               AND (
+                 (
+                   schedule.type = 'group_class'
+                   AND membership.membership_class_id = schedule.class_id
+                 )
+                 OR (
+                   schedule.type = 'personal_training'
+                   AND membership_package.usage_type = 'personal_training'
+                 )
+               )
+           )
+       ) AS "lastVisitAt",
+       (
+         SELECT jsonb_build_object(
+           'id', request.id,
+           'status', request.status,
+           'createdAt', request.created_at,
+           'locationId', location.id,
+           'locationName', location.name,
+           'packageId', package.id,
+           'packageName', package.name
+         )
+         FROM customer_membership_requests request
+         JOIN gym_locations location ON location.id = request.gym_location_id
+         JOIN schedule_packages package ON package.id = request.package_id
+         WHERE request.customer_id = linked_customer.id
+         ORDER BY request.created_at DESC, request.id DESC
+         LIMIT 1
+       ) AS "membershipRequest"
      FROM linked_customer
      LIMIT 1`,
     [userId],
@@ -292,6 +505,10 @@ const CustomerPortalRepositories = {
   issuePortalLinkCode,
   claimPortalLinkCode,
   findPortalCustomerByUserId,
+  findMembershipOptionsByLocationId,
+  createMembershipRequest,
+  findPendingMembershipRequestsByLocationId,
+  completeMembershipRequest,
   findPortalMembershipsByUserId,
   findPortalDashboardByUserId,
   findPortalSchedulesByUserId,

@@ -235,8 +235,28 @@ export const getCustomerPortalDashboard = () =>
 export const getCustomerPortalMemberships = () =>
   apiRequest('/customers/me/memberships');
 
+export const getCustomerPortalMembershipOptions = (locationId) => {
+  const query = new URLSearchParams({ location_id: locationId }).toString();
+  return apiRequest(`/customers/me/membership-options?${query}`);
+};
+
+export const createCustomerPortalMembershipRequest = (selection) =>
+  apiRequest('/customers/me/membership-requests', {
+    method: 'POST',
+    body: JSON.stringify(selection),
+  });
+
 export const getCustomerPortalSchedules = () =>
   apiRequest('/customers/me/schedules');
+
+export const getCustomerMembershipRequests = () =>
+  apiRequest('/customers/membership-requests');
+
+export const completeCustomerMembershipRequest = (id) =>
+  apiRequest(
+    `/customers/membership-requests/${encodeURIComponent(id)}/complete`,
+    { method: 'POST' },
+  );
 
 export const logoutRequest = async () => {
   try {

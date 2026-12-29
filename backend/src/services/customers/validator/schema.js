@@ -104,6 +104,19 @@ export const customerIdSchema = Joi.object({
   id: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).required(),
 });
 
+export const membershipOptionsQuerySchema = Joi.object({
+  location_id: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).required(),
+});
+
+export const createMembershipRequestSchema = Joi.object({
+  location_id: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).required(),
+  package_id: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).required(),
+});
+
+export const membershipRequestIdSchema = Joi.object({
+  id: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).required(),
+});
+
 export const listCustomerSchema = Joi.object({
   search: Joi.string().allow('').default(''),
   status: Joi.string().valid('active', 'inactive').optional(),

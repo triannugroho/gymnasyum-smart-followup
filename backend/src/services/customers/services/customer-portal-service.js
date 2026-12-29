@@ -1,5 +1,4 @@
 import { createHmac, randomInt } from 'node:crypto';
-import CustomerPortalRepositories from '../repositories/customer-portal-repositories.js';
 
 const KEY_CONFIG_ERROR =
   'Customer portal linking is temporarily unavailable.';
@@ -154,18 +153,33 @@ const serializeMembership = (membership) => ({
   id: membership.id,
   packageName: membership.packageName,
   className: membership.className,
+  locationName: membership.locationName,
   membershipStart: membership.membershipStart,
   membershipEnd: membership.membershipEnd,
   status: membership.status,
   isCurrent: membership.isCurrent,
 });
 
-const serializeDashboard = (dashboard) => ({
-  activeMembershipCount: dashboard.activeMembershipCount,
-  upcomingScheduleCount: dashboard.upcomingScheduleCount,
-  totalVisits: dashboard.totalVisits,
-  lastVisitAt: dashboard.lastVisitAt,
-});
+const serializeDashboard = (dashboard) => {
+  const request = dashboard.membershipRequest;
+  return {
+    activeMembershipCount: dashboard.activeMembershipCount,
+    upcomingScheduleCount: dashboard.upcomingScheduleCount,
+    totalVisits: dashboard.totalVisits,
+    lastVisitAt: dashboard.lastVisitAt,
+    membershipRequest: request
+      ? {
+        id: request.id,
+        status: request.status,
+        createdAt: request.createdAt,
+        locationId: request.locationId,
+        locationName: request.locationName,
+        packageId: request.packageId,
+        packageName: request.packageName,
+      }
+      : null,
+  };
+};
 
 const serializeSchedule = (schedule) => ({
   id: schedule.id,
@@ -205,10 +219,16 @@ const serializeReminder = (reminder) => ({
 });
 
 const createCustomerPortalService = ({
-  repository = CustomerPortalRepositories,
+  repository,
   keyConfiguration = () => process.env.CUSTOMER_PORTAL_HMAC_KEYS_JSON,
   generateCode = createCode,
 } = {}) => {
+  const getRepository = async () => {
+    if (repository) return repository;
+    const module = await import('../repositories/customer-portal-repositories.js');
+    return module.default;
+  };
+
   const requireRole = (user, role) => {
     if (user?.role !== role) {
       throw new CustomerPortalError('You do not have permission.', 403);
@@ -216,7 +236,8 @@ const createCustomerPortalService = ({
   };
 
   const requireLinkedCustomer = async (userId) => {
-    const customer = await repository.findPortalCustomerByUserId(userId);
+    const customerRepository = await getRepository();
+    const customer = await customerRepository.findPortalCustomerByUserId(userId);
     if (!customer) {
       throw new CustomerPortalError(UNLINKED_ERROR, 404);
     }
@@ -226,8 +247,9 @@ const createCustomerPortalService = ({
   return {
     async getRegistrationClaimCandidates(code) {
       try {
+        const customerRepository = await getRepository();
         return await getCandidates(
-          repository,
+          customerRepository,
           code,
           keyConfiguration(),
           false,
@@ -249,13 +271,14 @@ const createCustomerPortalService = ({
       const code = generateCode();
       const keyConfig = keyConfiguration();
       try {
+        const customerRepository = await getRepository();
         const candidates = await getCandidates(
-          repository,
+          customerRepository,
           code,
           keyConfig,
           true,
         );
-        const issuedCode = await repository.issuePortalLinkCode({
+        const issuedCode = await customerRepository.issuePortalLinkCode({
           customerId,
           issuerUserId: issuer.id,
           ...candidates,
@@ -276,13 +299,14 @@ const createCustomerPortalService = ({
       requireRole(claimant, 'customer');
       const keyConfig = keyConfiguration();
       try {
+        const customerRepository = await getRepository();
         const candidates = await getCandidates(
-          repository,
+          customerRepository,
           code,
           keyConfig,
           false,
         );
-        const result = await repository.claimPortalLinkCode({
+        const result = await customerRepository.claimPortalLinkCode({
           claimantUserId: claimant.id,
           ...candidates,
         });
@@ -318,13 +342,84 @@ const createCustomerPortalService = ({
 
     async getMemberships(userId) {
       await requireLinkedCustomer(userId);
-      const memberships = await repository.findPortalMembershipsByUserId(userId);
+      const customerRepository = await getRepository();
+      const memberships = await customerRepository.findPortalMembershipsByUserId(userId);
       return memberships.map(serializeMembership);
+    },
+
+    async getMembershipOptions(user, locationId) {
+      requireRole(user, 'customer');
+      await requireLinkedCustomer(user.id);
+      const customerRepository = await getRepository();
+      const options = await customerRepository.findMembershipOptionsByLocationId(locationId);
+      if (!options) {
+        throw new CustomerPortalError('Cabang aktif tidak ditemukan.', 404);
+      }
+      return options;
+    },
+
+    async createMembershipRequest(user, { locationId, packageId }) {
+      requireRole(user, 'customer');
+      await requireLinkedCustomer(user.id);
+      const customerRepository = await getRepository();
+      const result = await customerRepository.createMembershipRequest({
+        userId: user.id,
+        locationId,
+        packageId,
+      });
+      if (result.customerNotFound) {
+        throw new CustomerPortalError(UNLINKED_ERROR, 404);
+      }
+      if (result.invalidOption) {
+        throw new CustomerPortalError(
+          'Paket tidak aktif atau tidak tersedia di cabang yang dipilih.',
+          400,
+        );
+      }
+      if (result.pendingRequestExists) {
+        throw new CustomerPortalError(
+          'Masih ada pengajuan membership yang menunggu tindak lanjut SPV.',
+          409,
+        );
+      }
+      return result.request;
+    },
+
+    async getMembershipRequests(user, locationId) {
+      requireRole(user, 'spv');
+      if (!locationId) {
+        throw new CustomerPortalError('Cabang SPV belum ditetapkan.', 403);
+      }
+      const customerRepository = await getRepository();
+      return customerRepository.findPendingMembershipRequestsByLocationId(locationId);
+    },
+
+    async completeMembershipRequest(user, id, locationId) {
+      requireRole(user, 'spv');
+      if (!locationId) {
+        throw new CustomerPortalError('Cabang SPV belum ditetapkan.', 403);
+      }
+      const customerRepository = await getRepository();
+      const result = await customerRepository.completeMembershipRequest(id, locationId);
+      if (result.notFound) {
+        throw new CustomerPortalError(
+          'Pengajuan tidak ditemukan di cabang Anda.',
+          404,
+        );
+      }
+      if (result.alreadyCompleted) {
+        throw new CustomerPortalError(
+          'Pengajuan tersebut sudah ditindaklanjuti.',
+          409,
+        );
+      }
+      return result.request;
     },
 
     async getDashboard(userId) {
       await requireLinkedCustomer(userId);
-      const dashboard = await repository.findPortalDashboardByUserId(userId);
+      const customerRepository = await getRepository();
+      const dashboard = await customerRepository.findPortalDashboardByUserId(userId);
       if (!dashboard) {
         throw new CustomerPortalError(UNLINKED_ERROR, 404);
       }
@@ -333,19 +428,22 @@ const createCustomerPortalService = ({
 
     async getSchedules(userId) {
       await requireLinkedCustomer(userId);
-      const schedules = await repository.findPortalSchedulesByUserId(userId);
+      const customerRepository = await getRepository();
+      const schedules = await customerRepository.findPortalSchedulesByUserId(userId);
       return schedules.map(serializeSchedule);
     },
 
     async getAttendance(userId) {
       await requireLinkedCustomer(userId);
-      const attendances = await repository.findPortalAttendancesByUserId(userId);
+      const customerRepository = await getRepository();
+      const attendances = await customerRepository.findPortalAttendancesByUserId(userId);
       return attendances.map(serializeAttendance);
     },
 
     async getReminders(userId) {
       await requireLinkedCustomer(userId);
-      const reminders = await repository.findPortalRemindersByUserId(userId);
+      const customerRepository = await getRepository();
+      const reminders = await customerRepository.findPortalRemindersByUserId(userId);
       return reminders.map(serializeReminder);
     },
   };

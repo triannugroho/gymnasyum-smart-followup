@@ -32,6 +32,94 @@
   box-shadow: var(--gym-shadow-soft);
 }
 
+.spv-membership-requests {
+  padding: 18px;
+}
+
+.spv-membership-requests__heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.spv-membership-requests__heading h2 {
+  margin: 6px 0;
+  color: var(--text-primary);
+  font-size: var(--gym-font-section);
+}
+
+.spv-membership-requests__heading p {
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.spv-membership-requests__count {
+  display: grid;
+  flex: 0 0 auto;
+  min-width: 30px;
+  height: 30px;
+  place-items: center;
+  padding: 0 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 99px;
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.spv-membership-requests__list {
+  display: grid;
+  gap: 10px;
+}
+
+.spv-membership-request {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 11px;
+  background: var(--bg-secondary);
+}
+
+.spv-membership-request__details {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.spv-membership-request__details strong {
+  color: var(--text-primary);
+}
+
+.spv-membership-request__details span,
+.spv-membership-request__details small {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.spv-membership-requests__error,
+.spv-membership-requests__success {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+}
+
+.spv-membership-requests__error {
+  border-color: var(--status-danger-border);
+  color: var(--status-danger-text);
+}
+
+.spv-membership-requests__success {
+  border-color: var(--status-success-border);
+  color: var(--status-success-text);
+}
+
 .spv-followups-tabs {
   display: flex;
   gap: 22px;
@@ -1190,6 +1278,19 @@
 }
 
 @media (max-width: 700px) {
+  .spv-membership-requests {
+    padding: 14px;
+  }
+
+  .spv-membership-request {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .spv-membership-request > button {
+    width: 100%;
+  }
+
   .spv-followups-panel {
     overflow: hidden;
   }
