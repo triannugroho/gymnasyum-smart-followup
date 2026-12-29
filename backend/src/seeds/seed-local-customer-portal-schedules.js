@@ -5,7 +5,6 @@ import pg from 'pg';
 import '../config/environment.js';
 import { resolveDatabaseProvisioningConfig } from '../config/database-provisioning-config.js';
 import { setLocalProvenanceContext } from '../utils/provenance-context.js';
-import { demoMembers } from './demo-members.js';
 
 const expectedDatabase = 'gymnasyum_db';
 const expectedHost = 'localhost';
@@ -102,9 +101,6 @@ const getBranchFixture = async (client, location) => {
     throw new Error(`Expected one active branch for ${location.name}.`);
   }
   const gymLocationId = branchResult.rows[0].id;
-  const fixtureEmails = demoMembers
-    .filter((member) => member.location === location.fixtureLocation)
-    .map((member) => member.email.toLowerCase());
   const classResult = await client.query(
     `SELECT class.id, class.name
      FROM gym_location_classes mapping
@@ -149,7 +145,7 @@ const getBranchFixture = async (client, location) => {
     [`Demo Studio ${location.fixtureLocation}`],
   );
   const customerResult = await client.query(
-    `SELECT DISTINCT customer.id
+    `SELECT COUNT(DISTINCT customer.id)::int AS eligible_customer_count
      FROM customers customer
      JOIN customer_memberships membership
        ON membership.customer_id = customer.id
@@ -158,7 +154,6 @@ const getBranchFixture = async (client, location) => {
        AND package.archived_at IS NULL
        AND package.usage_type = 'group_class'
      WHERE customer.status = 'active'
-       AND pg_catalog.lower(customer.email) = ANY($2::text[])
        AND membership.gym_location_id = $1
        AND membership.status = 'active'
        AND (
@@ -167,18 +162,17 @@ const getBranchFixture = async (client, location) => {
            <= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
        )
        AND membership.membership_end
-         >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
-     ORDER BY customer.id`,
-    [gymLocationId, fixtureEmails],
+         >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date`,
+    [gymLocationId],
   );
 
   if (
     !classResult.rowCount
     || !packageResult.rowCount
     || !trainerResult.rowCount
-    || !customerResult.rowCount
+    || customerResult.rows[0].eligible_customer_count === 0
   ) {
-    throw new Error(`Active class, package, trainer, and demo member fixtures are required for ${location.name}.`);
+    throw new Error(`Active class, package, trainer, and group-class memberships are required for ${location.name}.`);
   }
 
   return {
@@ -187,7 +181,7 @@ const getBranchFixture = async (client, location) => {
     packages: packageResult.rows,
     trainers: trainerResult.rows,
     venue: venueResult.rows[0] || null,
-    customerIds: customerResult.rows.map((row) => row.id),
+    eligibleCustomerCount: customerResult.rows[0].eligible_customer_count,
   };
 };
 
@@ -277,9 +271,11 @@ const upsertSchedule = async (
 
 const seedSchedules = async (client, setOperation) => {
   const seeded = [];
+  const branchMembershipCounts = new Map();
   for (const location of locations) {
     setOperation(`load_${location.slug}_fixtures`);
     const branch = await getBranchFixture(client, location);
+    branchMembershipCounts.set(location.name, branch.eligibleCustomerCount);
     for (const [index, slot] of scheduleSlots.entries()) {
       setOperation(`upsert_${location.slug}_schedule_${index + 1}`);
       const scheduleId = await upsertSchedule(
@@ -290,15 +286,6 @@ const seedSchedules = async (client, setOperation) => {
         index,
         setOperation,
       );
-      setOperation(`link_${location.slug}_members_${index + 1}`);
-      await client.query(
-        `INSERT INTO schedule_members (schedule_id, customer_id)
-         SELECT $1, member.customer_id
-         FROM unnest($2::uuid[]) AS member(customer_id)
-         ON CONFLICT (schedule_id, customer_id) WHERE removed_at IS NULL
-         DO NOTHING`,
-        [scheduleId, branch.customerIds],
-      );
       seeded.push(scheduleId);
     }
   }
@@ -306,8 +293,7 @@ const seedSchedules = async (client, setOperation) => {
   setOperation('verify_schedule_fixtures');
   const verification = await client.query(
     `SELECT location.name,
-       COUNT(DISTINCT schedule.id)::int AS schedule_count,
-       COUNT(DISTINCT schedule_member.customer_id)::int AS linked_customer_count
+       COUNT(DISTINCT schedule.id)::int AS schedule_count
      FROM gym_locations location
      LEFT JOIN schedules schedule
        ON schedule.gym_location_id = location.id
@@ -315,9 +301,6 @@ const seedSchedules = async (client, setOperation) => {
        AND schedule.status = 'scheduled'
        AND schedule.deleted_at IS NULL
        AND schedule.starts_at > NOW()
-     LEFT JOIN schedule_members schedule_member
-       ON schedule_member.schedule_id = schedule.id
-       AND schedule_member.removed_at IS NULL
      WHERE location.name = ANY($1::text[])
        AND location.status = 'active'
      GROUP BY location.name
@@ -328,7 +311,7 @@ const seedSchedules = async (client, setOperation) => {
     verification.rowCount !== locations.length
     || verification.rows.some(
       (branch) => branch.schedule_count < scheduleSlots.length
-        || branch.linked_customer_count < 1,
+        || branchMembershipCounts.get(branch.name) < 1,
     )
   ) {
     throw new Error('Upcoming Customer Portal schedule fixture verification failed.');
@@ -339,7 +322,7 @@ const seedSchedules = async (client, setOperation) => {
     branches: verification.rows.map((branch) => ({
       name: branch.name,
       schedules: branch.schedule_count,
-      linkedCustomers: branch.linked_customer_count,
+      eligibleGroupClassMembers: branchMembershipCounts.get(branch.name),
     })),
   };
 };
