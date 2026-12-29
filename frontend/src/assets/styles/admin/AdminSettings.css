@@ -231,24 +231,59 @@
 /* Account list */
 .account-list {
   display: grid;
-  gap: 12px;
-  padding-top: 20px;
+  gap: 7px;
+  padding-top: 14px;
   border-top: 1px solid var(--border-color);
+}
+
+.account-search {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.4fr) repeat(3, minmax(130px, 0.8fr));
+  align-items: end;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.account-search .settings-field {
+  min-width: 0;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+  font-weight: 600;
+}
+
+.account-search input,
+.account-search select {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 34px 8px 10px;
+  color: var(--text-primary);
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: var(--gym-radius-sm);
+  font: inherit;
+}
+
+.account-search input:focus,
+.account-search select:focus {
+  border-color: var(--accent-color);
+  outline: none;
 }
 
 .customer-account-search {
   display: grid;
   grid-template-columns: minmax(220px, 1.4fr) repeat(2, minmax(150px, 0.8fr));
   align-items: end;
-  gap: 12px;
-  margin-top: 20px;
+  gap: 10px;
+  margin-top: 14px;
 }
 
 .customer-account-search input {
   width: 100%;
   min-width: 0;
-  min-height: 44px;
-  padding: 10px 12px;
+  min-height: 40px;
+  padding: 8px 11px;
   border: 1px solid var(--border-color);
   border-radius: var(--gym-radius-sm);
   outline: none;
@@ -274,8 +309,8 @@
 .customer-account-search select {
   width: 100%;
   min-width: min(100%, 12rem);
-  min-height: 44px;
-  padding: 10px 40px 10px 12px;
+  min-height: 40px;
+  padding: 8px 36px 8px 11px;
   border: 1px solid var(--border-color);
   border-radius: var(--gym-radius-sm);
   background: var(--bg-input);
@@ -284,13 +319,46 @@
 }
 
 .account-item {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(150px, 0.9fr) minmax(200px, 1.1fr) minmax(0, 1.5fr);
   align-items: center;
-  gap: 16px;
-  padding: 18px;
+  gap: 10px 12px;
+  padding: 10px 12px;
   border: 1px solid var(--border-color);
   border-radius: var(--gym-radius-md);
   background: var(--bg-elevated);
+}
+
+.account-item__primary,
+.account-item__metadata {
+  min-width: 0;
+}
+
+.account-item__primary h3 {
+  margin: 0 0 2px;
+  color: var(--text-primary);
+  font-size: var(--gym-font-body);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.account-item__metadata {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+}
+
+.account-item__metadata-value {
+  overflow-wrap: anywhere;
+}
+
+.account-item__metadata .account-status,
+.account-item__metadata .account-role-label {
+  min-height: 26px;
+  padding: 3px 8px;
 }
 
 .account-avatar {
@@ -298,8 +366,8 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
   margin-top: 0;
   color: var(--accent-ink);
   background: var(--bg-hover);
@@ -322,21 +390,66 @@
 }
 
 .account-email {
-  margin: 0 0 12px;
+  margin: 0;
   color: var(--text-secondary);
-  font-size: var(--gym-font-body);
+  font-size: var(--gym-font-caption);
+  overflow-wrap: anywhere;
 }
 
 .account-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .account-controls select {
-  flex: 1 1 150px;
+  flex: 0 1 180px;
+  width: auto;
+  min-width: min(100%, 140px);
   max-width: 220px;
+  min-height: 36px;
+  padding: 7px 30px 7px 9px;
+}
+
+.account-item__actions {
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.account-item__actions .toggle-account-button {
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: var(--gym-font-caption);
+}
+
+.account-item__actions .account-role-label {
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: var(--gym-font-caption);
+}
+
+.account-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+}
+
+.account-pagination > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.account-pagination .toggle-account-button {
+  min-height: 34px;
+  padding: 0 10px;
 }
 
 .account-role-label {
@@ -407,6 +520,28 @@
 
   .account-form-actions {
     grid-column: 2 / 3;
+  }
+
+  .account-search {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .customer-account-search {
+    grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 1fr));
+  }
+
+  .account-item {
+    grid-template-columns: auto minmax(140px, 0.8fr) minmax(0, 1.2fr);
+  }
+
+  .account-item__metadata {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .account-item__actions {
+    grid-column: 2 / -1;
+    justify-content: flex-start;
   }
 }
 
@@ -829,6 +964,54 @@
 }
 
 @media (max-width: 600px) {
+  .account-search,
+  .customer-account-search {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .account-item {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 8px 10px;
+  }
+
+  .account-item__metadata,
+  .account-item__actions {
+    grid-column: 1 / -1;
+  }
+
+  .account-item > .account-avatar {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .account-item__primary {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .account-item__metadata {
+    grid-row: 2;
+  }
+
+  .account-item__actions {
+    grid-row: 3;
+  }
+
+  .account-item__actions {
+    justify-content: flex-start;
+  }
+
+  .account-item__actions select {
+    flex: 1 1 140px;
+    max-width: 100%;
+  }
+
+  .account-pagination {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
   .location-create-form,
   .location-management__controls {
     align-items: stretch;
@@ -941,25 +1124,34 @@
     grid-template-columns: 1fr;
   }
 
-  .account-controls select {
+  .account-controls:not(.account-item__actions) select {
     flex-basis: 100%;
     max-width: none;
   }
 
-  .account-controls > button {
+  .account-controls:not(.account-item__actions) > button {
     min-height: 44px;
     flex: 1 1 100%;
   }
 
   .account-avatar {
-    width: 42px;
-    height: 42px;
+    width: 40px;
+    height: 40px;
   }
 
   .account-item {
     align-items: flex-start;
-    flex-wrap: wrap;
-    padding: 14px;
+    padding: 10px 12px;
+  }
+
+  .account-item__actions select {
+    flex: 0 1 170px;
+    max-width: 100%;
+  }
+
+  .account-item__actions > button {
+    min-height: 34px;
+    flex: 0 0 auto;
   }
 
   .account-details {

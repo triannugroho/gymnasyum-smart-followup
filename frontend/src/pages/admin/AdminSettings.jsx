@@ -85,8 +85,53 @@ const roles = [
   },
 ];
 
-const LEGACY_STAFF_DESCRIPTION =
-  'Staff adalah role historis dan tidak termasuk role yang didukung MVP.';
+const accountPageSize = 8;
+
+function AccountPagination({
+  t,
+  page,
+  pageCount,
+  total,
+  onPageChange,
+}) {
+  if (total <= accountPageSize) return null;
+
+  const firstItem = ((page - 1) * accountPageSize) + 1;
+  const lastItem = Math.min(page * accountPageSize, total);
+
+  return (
+    <nav className="account-pagination" aria-label={t('Navigasi halaman akun')}>
+      <small>
+        {t('Menampilkan {{from}}-{{to}} dari {{total}}', {
+          from: firstItem,
+          to: lastItem,
+          total,
+        })}
+      </small>
+      <div>
+        <button
+          type="button"
+          className="toggle-account-button"
+          onClick={() => onPageChange(page - 1)}
+          disabled={page <= 1}
+        >
+          {t('Sebelumnya')}
+        </button>
+        <span>
+          {t('Halaman {{page}} dari {{total}}', { page, total: pageCount })}
+        </span>
+        <button
+          type="button"
+          className="toggle-account-button"
+          onClick={() => onPageChange(page + 1)}
+          disabled={page >= pageCount}
+        >
+          {t('Berikutnya')}
+        </button>
+      </div>
+    </nav>
+  );
+}
 
 function Settings() {
   const { t, formatDate } = useI18n();
@@ -96,9 +141,15 @@ function Settings() {
   const [accounts, setAccounts] = useState([]);
   const [customerAccounts, setCustomerAccounts] = useState([]);
   const [locations, setLocations] = useState([]);
+  const [accountSearch, setAccountSearch] = useState('');
+  const [accountRoleFilter, setAccountRoleFilter] = useState('all');
+  const [accountLocationFilter, setAccountLocationFilter] = useState('all');
+  const [accountStatusFilter, setAccountStatusFilter] = useState('all');
+  const [accountPageState, setAccountPageState] = useState({ key: '', page: 1 });
   const [customerAccountSearch, setCustomerAccountSearch] = useState('');
   const [customerLocationFilter, setCustomerLocationFilter] = useState('all');
   const [customerStatusFilter, setCustomerStatusFilter] = useState('all');
+  const [customerPageState, setCustomerPageState] = useState({ key: '', page: 1 });
   const [customerLocationDrafts, setCustomerLocationDrafts] = useState({});
   const [assigningCustomerId, setAssigningCustomerId] = useState('');
   const [deletingCustomerId, setDeletingCustomerId] = useState('');
@@ -377,6 +428,60 @@ function Settings() {
       || (customerStatusFilter === 'inactive' && !account.is_active)
     )
   ));
+  const filteredAccounts = accounts.filter((account) => (
+    [account.name, account.email]
+      .some((value) => value.toLowerCase().includes(accountSearch.trim().toLowerCase()))
+    && (
+      accountRoleFilter === 'all'
+      || account.role === accountRoleFilter
+    )
+    && (
+      accountLocationFilter === 'all'
+      || (accountLocationFilter === 'unassigned' && !account.gym_location_id)
+      || account.gym_location_id === accountLocationFilter
+    )
+    && (
+      accountStatusFilter === 'all'
+      || (accountStatusFilter === 'active' && account.is_active)
+      || (accountStatusFilter === 'inactive' && !account.is_active)
+    )
+  ));
+  const accountFilterKey = JSON.stringify([
+    accountSearch,
+    accountRoleFilter,
+    accountLocationFilter,
+    accountStatusFilter,
+  ]);
+  const customerFilterKey = JSON.stringify([
+    customerAccountSearch,
+    customerLocationFilter,
+    customerStatusFilter,
+  ]);
+  const accountPage = accountPageState.key === accountFilterKey
+    ? accountPageState.page
+    : 1;
+  const customerPage = customerPageState.key === customerFilterKey
+    ? customerPageState.page
+    : 1;
+  const accountPageCount = Math.max(
+    1,
+    Math.ceil(filteredAccounts.length / accountPageSize),
+  );
+  const customerPageCount = Math.max(
+    1,
+    Math.ceil(filteredCustomerAccounts.length / accountPageSize),
+  );
+  const safeAccountPage = Math.min(accountPage, accountPageCount);
+  const safeCustomerPage = Math.min(customerPage, customerPageCount);
+  const visibleAccounts = filteredAccounts.slice(
+    (safeAccountPage - 1) * accountPageSize,
+    safeAccountPage * accountPageSize,
+  );
+  const visibleCustomerAccounts = filteredCustomerAccounts.slice(
+    (safeCustomerPage - 1) * accountPageSize,
+    safeCustomerPage * accountPageSize,
+  );
+  const accountRoleOptions = [...new Set(accounts.map((account) => account.role))];
   const activeLocations = locations.filter(
     (location) => location.status === 'active',
   );
@@ -582,71 +687,116 @@ function Settings() {
           )}
         </Modal>
 
+        <div className="account-search">
+          <label className="settings-field">
+            <span>{t('Cari nama atau email akun')}</span>
+            <input
+              type="search"
+              value={accountSearch}
+              onChange={(event) => setAccountSearch(event.target.value)}
+              aria-label={t('Cari nama atau email akun')}
+            />
+          </label>
+          <label className="settings-field">
+            <span>{t('Filter peran')}</span>
+            <select
+              value={accountRoleFilter}
+              onChange={(event) => setAccountRoleFilter(event.target.value)}
+            >
+              <option value="all">{t('Semua peran')}</option>
+              {accountRoleOptions.map((accountRole) => (
+                <option key={accountRole} value={accountRole}>
+                  {t(accountRole === 'staff'
+                    ? 'Staff (historical; unsupported)'
+                    : accountRole === 'customer'
+                      ? 'Customer'
+                      : roles.find((item) => item.value === accountRole)?.label || accountRole)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="settings-field">
+            <span>{t('Filter cabang')}</span>
+            <select
+              value={accountLocationFilter}
+              onChange={(event) => setAccountLocationFilter(event.target.value)}
+            >
+              <option value="all">{t('Semua cabang')}</option>
+              <option value="unassigned">{t('Belum ditugaskan')}</option>
+              {locations.map((location) => (
+                <option key={location.id} value={location.id}>
+                  {location.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="settings-field">
+            <span>{t('Filter status akun')}</span>
+            <select
+              value={accountStatusFilter}
+              onChange={(event) => setAccountStatusFilter(event.target.value)}
+            >
+              <option value="all">{t('Semua status')}</option>
+              <option value="active">{t('Aktif')}</option>
+              <option value="inactive">{t('Nonaktif')}</option>
+            </select>
+          </label>
+        </div>
+
         <div className="account-list">
           {isLoading ? (
             <p className="account-description">{t('Memuat akun...')}</p>
-          ) : accounts.map((account) => (
-            <article
-              className="account-item"
-              key={account.id}
-            >
-              <AccountAvatar account={account} />
-
-              <div className="account-details">
-                <h3>{account.name}</h3>
-                <p className="account-email">
-                  {account.email}
-                </p>
-                <p className="account-description">
-                  {t('Lokasi')}: {account.gym_location_name || t('Belum ditugaskan')}
-                </p>
-
-                <div className="account-controls">
+          ) : visibleAccounts.map((account) => {
+            const roleLabel = account.role === 'staff'
+              ? 'Staff (historical; unsupported)'
+              : account.role === 'customer'
+                ? 'Customer'
+                : roles.find((item) => item.value === account.role)?.label
+                  || account.role;
+            return (
+              <article className="account-item account-item--internal" key={account.id}>
+                <AccountAvatar account={account} />
+                <div className="account-item__primary">
+                  <h3>{account.name}</h3>
+                  <p className="account-email">{account.email}</p>
+                </div>
+                <div className="account-item__metadata">
+                  <span className="account-item__metadata-value">
+                    {t('Peran')}: {t(roleLabel)}
+                  </span>
+                  <span className="account-item__metadata-value">
+                    {t('Terdaftar')}: {formatDate(account.created_at)}
+                  </span>
+                  <span className={`account-status ${account.is_active ? 'active' : 'inactive'}`}>
+                    {account.is_active ? t('Aktif') : t('Nonaktif')}
+                  </span>
+                  <span className="account-item__metadata-value">
+                    {t('Cabang')}: {account.gym_location_name || t('Belum ditugaskan')}
+                  </span>
+                </div>
+                <div className="account-controls account-item__actions">
                   {account.role === 'customer' || account.role === 'staff' ? (
-                    <span className="account-role-label">
-                      {account.role === 'staff'
-                        ? t('Staff (historical; unsupported)')
-                        : t('Customer')}
-                    </span>
+                    <span className="account-role-label">{t(roleLabel)}</span>
                   ) : (
                     <select
                       value={account.role}
-                      onChange={(event) =>
-                        handleChangeRole(
-                          account.id,
-                          event.target.value
-                        )
-                      }
+                      onChange={(event) => handleChangeRole(account.id, event.target.value)}
                       aria-label={t('role_of', { name: account.name })}
                       disabled={isSaving}
                     >
                       {roles.map((item) => (
-                        <option key={item.value} value={item.value}>
-                          {t(item.label)}
-                        </option>
+                        <option key={item.value} value={item.value}>{t(item.label)}</option>
                       ))}
                     </select>
                   )}
-
-                  <span
-                    className={`account-status ${
-                      account.is_active ? 'active' : 'inactive'
-                    }`}
-                  >
-                    {account.is_active ? t('Aktif') : t('Nonaktif')}
-                  </span>
-
                   <button
                     type="button"
                     className="toggle-account-button"
                     onClick={() => handleToggleStatus(account)}
                     disabled={isSaving}
                   >
-                    {account.is_active
-                      ? t('Nonaktifkan')
-                      : t('Aktifkan')}
+                    {account.is_active ? t('Nonaktifkan') : t('Aktifkan')}
                   </button>
-                  
                   <button
                     type="button"
                     className="toggle-account-button"
@@ -655,7 +805,6 @@ function Settings() {
                   >
                     {t('Edit')}
                   </button>
-
                   <button
                     type="button"
                     className="toggle-account-button delete-account-button"
@@ -664,23 +813,30 @@ function Settings() {
                   >
                     {t('Hapus')}
                   </button>
-
                 </div>
-
-                <p className="account-description">
-                  {t(
-                    account.role === 'staff'
-                      ? LEGACY_STAFF_DESCRIPTION
-                      : roles.find((item) => item.value === account.role)?.description || '',
-                  )}
-                </p>
-              </div>
-            </article>
-          ))}
-          {!isLoading && accounts.length === 0 && !errorMessage && (
-            <p className="account-description">{t('Belum ada akun pengguna.')}</p>
+              </article>
+            );
+          })}
+          {!isLoading && filteredAccounts.length === 0 && !errorMessage && (
+            <p className="account-description">
+              {accounts.length
+                ? t('Tidak ada akun pengguna yang cocok dengan filter.')
+                : t('Belum ada akun pengguna.')}
+            </p>
           )}
         </div>
+        {!isLoading && filteredAccounts.length > 0 && (
+          <AccountPagination
+            t={t}
+            page={safeAccountPage}
+            pageCount={accountPageCount}
+            total={filteredAccounts.length}
+            onPageChange={(page) => setAccountPageState({
+              key: accountFilterKey,
+              page,
+            })}
+          />
+        )}
       </section>
 
       <section
@@ -742,87 +898,92 @@ function Settings() {
         <div className="account-list">
           {isLoading ? (
             <p className="account-description">{t('Memuat akun Customer...')}</p>
-          ) : filteredCustomerAccounts.map((account) => {
+          ) : visibleCustomerAccounts.map((account) => {
             const selectedLocationId = customerLocationDrafts[account.id]
               ?? account.gym_location_id
               ?? '';
 
             return (
-              <article className="account-item" key={account.id}>
+              <article className="account-item account-item--customer" key={account.id}>
                 <div className="account-avatar">
                   {account.name.slice(0, 1).toUpperCase()}
                 </div>
-                <div className="account-details">
+                <div className="account-item__primary">
                   <h3>{account.name}</h3>
                   <p className="account-email">{account.email}</p>
-                  <p className="account-description">
+                </div>
+                <div className="account-item__metadata">
+                  <span className="account-item__metadata-value">
                     {t('Nomor WhatsApp')}: {account.whatsapp_number || t('Belum diisi')}
-                  </p>
-                  <p className="account-description">
+                  </span>
+                  <span className="account-item__metadata-value">
                     {t('Terdaftar')}: {formatDate(account.created_at)}
-                    {' · '}
+                  </span>
+                  <span className={`account-status ${account.is_active ? 'active' : 'inactive'}`}>
                     {account.is_active ? t('Aktif') : t('Nonaktif')}
-                    {' · '}
-                    {account.gym_location_name || t('Belum ditugaskan')}
-                  </p>
-                  <div className="account-controls">
-                    <select
-                      value={selectedLocationId}
-                      aria-label={t('Cabang untuk {{name}}', { name: account.name })}
-                      onChange={(event) => setCustomerLocationDrafts((current) => ({
-                        ...current,
-                        [account.id]: event.target.value,
-                      }))}
-                      disabled={assigningCustomerId === account.id}
-                    >
-                      <option value="">{t('Belum ditugaskan')}</option>
-                      {account.gym_location_id
-                        && !activeLocations.some(
-                          (location) => location.id === account.gym_location_id,
-                        ) && (
-                        <option value={account.gym_location_id} disabled>
-                          {account.gym_location_name || t('Cabang nonaktif')}
-                        </option>
-                      )}
-                      {activeLocations.map((location) => (
-                        <option key={location.id} value={location.id}>
-                          {location.name}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      className="toggle-account-button"
-                      onClick={() => handleAssignCustomerLocation(account)}
-                      disabled={assigningCustomerId === account.id}
-                    >
-                      {assigningCustomerId === account.id
-                        ? t('Menyimpan...')
-                        : t('Tetapkan cabang')}
-                    </button>
-                    <button
-                      type="button"
-                      className="toggle-account-button"
-                      onClick={() => handleToggleCustomerAccountStatus(account)}
-                      disabled={updatingCustomerStatusId === account.id}
-                    >
-                      {updatingCustomerStatusId === account.id
-                        ? t('Menyimpan...')
-                        : account.is_active
-                          ? t('Nonaktifkan')
-                          : t('Aktifkan')}
-                    </button>
-                    <button
-                      type="button"
-                      className="toggle-account-button delete-account-button"
-                      onClick={() => handleDeleteCustomerAccount(account)}
-                      disabled={deletingCustomerId === account.id}
-                    >
-                      {deletingCustomerId === account.id
-                        ? t('Menghapus...')
-                        : t('Hapus')}
-                    </button>
-                  </div>
+                  </span>
+                  <span className="account-item__metadata-value">
+                    {t('Cabang')}: {account.gym_location_name || t('Belum ditugaskan')}
+                  </span>
+                  <span className="account-role-label">{t('Customer')}</span>
+                </div>
+                <div className="account-controls account-item__actions">
+                  <select
+                    value={selectedLocationId}
+                    aria-label={t('Cabang untuk {{name}}', { name: account.name })}
+                    onChange={(event) => setCustomerLocationDrafts((current) => ({
+                      ...current,
+                      [account.id]: event.target.value,
+                    }))}
+                    disabled={assigningCustomerId === account.id}
+                  >
+                    <option value="">{t('Belum ditugaskan')}</option>
+                    {account.gym_location_id
+                      && !activeLocations.some(
+                        (location) => location.id === account.gym_location_id,
+                      ) && (
+                      <option value={account.gym_location_id} disabled>
+                        {account.gym_location_name || t('Cabang nonaktif')}
+                      </option>
+                    )}
+                    {activeLocations.map((location) => (
+                      <option key={location.id} value={location.id}>
+                        {location.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="toggle-account-button"
+                    onClick={() => handleAssignCustomerLocation(account)}
+                    disabled={assigningCustomerId === account.id}
+                  >
+                    {assigningCustomerId === account.id
+                      ? t('Menyimpan...')
+                      : t('Tetapkan cabang')}
+                  </button>
+                  <button
+                    type="button"
+                    className="toggle-account-button"
+                    onClick={() => handleToggleCustomerAccountStatus(account)}
+                    disabled={updatingCustomerStatusId === account.id}
+                  >
+                    {updatingCustomerStatusId === account.id
+                      ? t('Menyimpan...')
+                      : account.is_active
+                        ? t('Nonaktifkan')
+                        : t('Aktifkan')}
+                  </button>
+                  <button
+                    type="button"
+                    className="toggle-account-button delete-account-button"
+                    onClick={() => handleDeleteCustomerAccount(account)}
+                    disabled={deletingCustomerId === account.id}
+                  >
+                    {deletingCustomerId === account.id
+                      ? t('Menghapus...')
+                      : t('Hapus')}
+                  </button>
                 </div>
               </article>
             );
@@ -839,6 +1000,18 @@ function Settings() {
             </p>
           )}
         </div>
+        {!isLoading && filteredCustomerAccounts.length > 0 && (
+          <AccountPagination
+            t={t}
+            page={safeCustomerPage}
+            pageCount={customerPageCount}
+            total={filteredCustomerAccounts.length}
+            onPageChange={(page) => setCustomerPageState({
+              key: customerFilterKey,
+              page,
+            })}
+          />
+        )}
       </section>
 
       <section
