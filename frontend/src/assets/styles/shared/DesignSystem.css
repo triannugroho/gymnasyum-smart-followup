@@ -801,3 +801,322 @@ select option {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
   }
 }
+
+.admin-layout .admin-content,
+.spv-layout .spv-content {
+  padding: clamp(14px, 1.6vw, 22px);
+}
+
+.admin-layout .admin-content .settings-heading {
+  margin-bottom: 16px;
+}
+
+.admin-layout .admin-content .admin-dashboard {
+  gap: 14px;
+}
+
+.admin-layout .admin-content .admin-dashboard__metric {
+  gap: 8px;
+  padding: 14px;
+}
+
+.admin-layout .admin-content .settings-card {
+  padding: 16px;
+}
+
+.admin-layout .admin-content .settings-card-heading-row {
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.admin-layout .admin-content .settings-card-heading h2 {
+  margin-bottom: 3px;
+}
+
+.admin-layout .admin-content .settings-card-heading p {
+  line-height: 1.45;
+}
+
+.admin-layout .admin-content .settings-card :is(input:not([type="checkbox"]):not([type="radio"]), select) {
+  min-height: 38px;
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+
+.admin-layout .admin-content .settings-card select {
+  padding-right: 32px;
+}
+
+.admin-layout .admin-content .settings-card :is(.create-account-button, .toggle-account-button) {
+  width: fit-content;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 0 10px;
+}
+
+.admin-layout .admin-content .settings-card .account-form {
+  gap: 12px;
+  margin: 16px 0;
+  padding: 16px;
+}
+
+.admin-layout .admin-content .settings-card .location-master-tab {
+  min-height: 36px;
+  padding: 0 10px;
+}
+
+.spv-layout .spv-content :is(.spv-dashboard, .spv-followups, .spv-attendance, .spv-reports) {
+  gap: 14px;
+}
+
+.spv-layout .spv-content :is(.spv-customers-heading, .operational-customers-header) {
+  margin-bottom: 16px;
+}
+
+.spv-layout .spv-content .spv-schedule-page .schedule-page-header {
+  margin-bottom: 16px;
+}
+
+.spv-layout .spv-content :is(.spv-summary-grid, .spv-attendance-summary, .spv-report-stats) {
+  gap: 12px;
+}
+
+.spv-layout .spv-content :is(.spv-summary-card, .spv-panel, .spv-attendance-card, .spv-customer-total, .spv-report-stat, .spv-record-card, .spv-membership-requests) {
+  padding: 14px;
+}
+
+.spv-layout .spv-content .spv-summary-card h2,
+.spv-layout .spv-content .spv-attendance-card h2 {
+  margin: 12px 0 6px;
+}
+
+.spv-layout .spv-content .spv-panel-heading {
+  margin-bottom: 14px;
+}
+
+.spv-layout .spv-content .spv-dashboard-grid {
+  gap: 14px;
+}
+
+.spv-layout .spv-content .spv-attention-panel {
+  gap: 14px;
+}
+
+.spv-layout .spv-content .spv-priority-table :is(th, td),
+.spv-layout .spv-content .spv-customer-table :is(th, td),
+.spv-layout .spv-content .spv-attendance-table :is(th, td),
+.spv-layout .spv-content .operational-customer-table :is(th, td) {
+  padding: 9px 12px;
+}
+
+.spv-layout .spv-content .spv-activity-list,
+.spv-layout .spv-content .spv-side-panels {
+  gap: 14px;
+}
+
+.spv-layout .spv-content .spv-membership-request {
+  gap: 12px;
+  padding: 10px 12px;
+}
+
+.spv-layout .spv-content .spv-membership-request__actions {
+  gap: 6px;
+}
+
+.spv-layout .spv-content .spv-membership-requests__heading {
+  margin-bottom: 10px;
+}
+
+.spv-layout .spv-content .spv-membership-requests__list {
+  gap: 8px;
+}
+
+.spv-layout .spv-content .spv-followups-tabs {
+  gap: 14px;
+  padding-right: 12px;
+  padding-left: 12px;
+}
+
+.spv-layout .spv-content .spv-followups-tab {
+  padding-top: 10px;
+  padding-bottom: 9px;
+}
+
+.spv-layout .spv-content :is(.spv-followups-list, .spv-recommendations-list) {
+  gap: 10px;
+  padding: 12px;
+}
+
+.spv-layout .spv-content .spv-followups-list > .spv-followup-row {
+  gap: 10px;
+  padding: 14px;
+}
+
+.spv-layout .spv-content .spv-customer-section-heading,
+.spv-layout .spv-content .spv-customer-toolbar,
+.spv-layout .spv-content .operational-customer-toolbar {
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.spv-layout .spv-content .operational-customer-cards,
+.spv-layout .spv-content .spv-record-list {
+  gap: 10px;
+  padding: 12px;
+}
+
+.spv-layout .spv-content .spv-record-card__header {
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.spv-layout .spv-content .spv-record-card__fields {
+  gap: 10px;
+}
+
+.spv-layout .spv-content .spv-record-card__actions {
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 10px;
+}
+
+.spv-layout .spv-content .spv-attendance {
+  gap: 16px;
+}
+
+.spv-layout .spv-content .spv-attendance-panel-heading {
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.spv-layout .spv-content .spv-attendance-toolbar {
+  padding: 0 16px 12px;
+}
+
+.spv-layout .spv-content .spv-attendance-form {
+  gap: 10px;
+  padding: 0 16px 16px;
+}
+
+.spv-layout .spv-content .spv-attendance-records {
+  padding: 12px;
+}
+
+.spv-layout .spv-content .spv-attendance-card {
+  min-width: 0;
+}
+
+.spv-layout .spv-content .spv-report-stat {
+  min-height: 92px;
+  gap: 8px;
+  padding: 12px 14px;
+}
+
+.spv-layout .spv-content :is(.spv-report-section-heading, .spv-report-funnel) {
+  padding: 12px 14px;
+}
+
+.spv-layout .spv-content .spv-report-charts {
+  gap: 12px;
+}
+
+.spv-layout .spv-content .schedule-page-header {
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.spv-layout .spv-content .schedule-form {
+  margin-bottom: 16px;
+  padding: 16px;
+}
+
+.spv-layout .spv-content .schedule-form h2 {
+  margin-bottom: 16px;
+}
+
+.spv-layout .spv-content .schedule-form-grid {
+  gap: 12px;
+}
+
+.spv-layout .spv-content .schedule-record-list {
+  padding: 12px;
+}
+
+.spv-layout .spv-content .schedule-table :is(th, td) {
+  padding: 9px 10px;
+}
+
+.spv-layout .spv-content :is(.spv-priority-table, .spv-customer-table, .spv-attendance-table, .operational-customer-table) {
+  font-size: var(--gym-font-caption);
+}
+
+.spv-layout .spv-content :is(input:not([type="checkbox"]):not([type="radio"]), select) {
+  min-height: 38px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.spv-layout .spv-content select {
+  padding-right: 32px;
+}
+
+.spv-layout .spv-content :is(
+  .spv-record-card__actions > button,
+  .spv-record-card__actions > a,
+  .spv-membership-request__actions > button,
+  .spv-add-button,
+  .spv-save-button,
+  .spv-customer-actions button,
+  .operational-customer-actions button,
+  .operational-customer-pagination button,
+  .spv-text-button,
+  .spv-followup-field button,
+  .spv-history-button,
+  .spv-followup-row-actions button,
+  .spv-followup-send-button,
+  .spv-followup-review-button,
+  .spv-reminder-history-row > button,
+  .spv-recommendation-actions button,
+  .spv-reminder-modal-actions button,
+  .spv-recommendation-modal-actions button,
+  .spv-attendance-form button,
+  .spv-attendance-note-actions button,
+  .spv-attendance-correction-form button,
+  .spv-attendance-operation button,
+  .spv-attendance-edit-note,
+  .schedule-primary-button,
+  .schedule-form-actions button,
+  .schedule-actions button,
+  .operational-customer-form button,
+  .operational-customer-progress-panel button
+) {
+  width: fit-content;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+}
+
+@media (max-width: 600px) {
+  .admin-layout .admin-content .settings-card-heading-row {
+    align-items: center;
+  }
+
+  .spv-layout .spv-content :is(.spv-summary-grid, .spv-attendance-summary, .spv-report-stats) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  }
+
+  .spv-layout .spv-content .spv-membership-request {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .spv-layout .spv-content .spv-membership-request__actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .spv-layout .spv-content .spv-attendance-panel-heading {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+}

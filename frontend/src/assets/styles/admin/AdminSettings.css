@@ -7,7 +7,7 @@
 
 /* Heading */
 .settings-heading {
-  margin-bottom: 26px;
+  margin-bottom: 18px;
 }
 
 .settings-eyebrow {
@@ -34,14 +34,14 @@
 
 .settings-tabs {
   display: flex;
-  gap: 8px;
-  margin-bottom: 18px;
+  gap: 6px;
+  margin-bottom: 12px;
   border-bottom: 1px solid var(--border-color);
 }
 
 .settings-tab {
-  min-height: 44px;
-  padding: 0 16px;
+  min-height: 38px;
+  padding: 0 12px;
   color: var(--text-secondary);
   background: transparent;
   border: 0;
@@ -69,7 +69,7 @@
 
 /* Card */
 .settings-card {
-  padding: clamp(18px, 2vw, 28px);
+  padding: 16px;
   background: var(--bg-card);
   border: 1px solid var(--border-color);
   border-radius: var(--gym-radius-lg);
@@ -78,24 +78,24 @@
 }
 
 .settings-card-heading h2 {
-  margin: 0 0 7px;
+  margin: 0 0 4px;
   font-size: var(--gym-font-section);
   color: var(--text-primary);
 }
 
 .settings-card-heading p {
-  margin: 0 0 5px;
+  margin: 0 0 4px;
   color: var(--text-secondary);
   font-size: var(--gym-font-body);
-  line-height: 1.6;
+  line-height: 1.5;
 }
 
 .settings-card-heading-row {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 20px;
+  gap: 12px;
+  margin-bottom: 14px;
 }
 
 .settings-card-heading-row .settings-card-heading {
@@ -141,7 +141,7 @@
 .settings-field {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 5px;
 }
 
 .account-form .settings-field {
@@ -160,8 +160,8 @@
 .account-controls select {
   width: 100%;
   min-width: 0;
-  min-height: 44px;
-  padding: 10px 12px;
+  min-height: 40px;
+  padding: 8px 10px;
   color: var(--text-primary);
   background: var(--bg-input);
   border: 1px solid var(--border-color);
@@ -174,7 +174,7 @@
 .settings-field select,
 .account-controls select {
   min-width: min(100%, 12rem);
-  padding-right: 40px;
+  padding-right: 34px;
 }
 
 .settings-field input:focus,
@@ -204,8 +204,8 @@
 .create-account-button {
   grid-column: 1 / -1;
   justify-self: start;
-  min-height: 44px;
-  padding: 0 18px;
+  min-height: 36px;
+  padding: 0 12px;
   color: var(--accent-text);
   background: var(--accent-fill);
   border: none;
@@ -488,8 +488,8 @@
 /* Toggle account */
 .toggle-account-button {
   flex-shrink: 0;
-  min-height: 40px;
-  padding: 0 14px;
+  min-height: 34px;
+  padding: 0 10px;
   color: var(--text-primary);
   background: var(--bg-card);
   border: 1px solid var(--border-color);
@@ -546,21 +546,21 @@
 }
 
 .location-management {
-  margin-top: 20px;
+  margin-top: 14px;
 }
 
 .location-branch-list {
   display: grid;
-  gap: 10px;
-  margin-top: 20px;
+  gap: 8px;
+  margin-top: 14px;
 }
 
 .location-branch-item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
   align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
+  gap: 8px 12px;
+  padding: 10px 12px;
   border: 1px solid var(--border-color);
   border-radius: var(--gym-radius-md);
   background: var(--bg-elevated);
@@ -571,10 +571,12 @@
 }
 
 .location-branch-item__heading {
+  grid-column: 1;
+  grid-row: 1;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -582,22 +584,47 @@
   min-width: 0;
   margin: 0;
   color: var(--text-primary);
-  font-size: var(--gym-font-subheading);
+  font-size: var(--gym-font-body);
+}
+
+.location-branch-item__details {
+  grid-column: 1;
+  grid-row: 2;
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+}
+
+.location-branch-item__details span {
+  overflow-wrap: anywhere;
 }
 
 .location-branch-actions {
+  grid-column: 2;
+  grid-row: 1 / 3;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 6px;
+}
+
+.location-branch-actions > button {
+  width: fit-content;
+  min-height: 32px;
+  padding: 0 9px;
+  font-size: var(--gym-font-caption);
 }
 
 .location-branch-edit {
   grid-column: 1 / -1;
   display: flex;
   align-items: end;
-  gap: 10px;
+  gap: 8px;
 }
 
 .location-branch-edit .settings-field {
@@ -613,13 +640,16 @@
 .location-management__controls {
   display: flex;
   align-items: end;
-  gap: 12px;
-  margin-top: 20px;
+  gap: 10px;
+  margin-top: 14px;
 }
 
-.location-create-form .settings-field,
-.location-management__controls .settings-field {
+.location-create-form .settings-field {
   flex: 1;
+}
+
+.location-management__controls .settings-field {
+  flex: 0 1 320px;
 }
 
 .location-management__status {
@@ -631,8 +661,8 @@
 .location-master-availability {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  margin-top: 20px;
+  gap: 10px;
+  margin-top: 14px;
 }
 
 .location-master-tabs {
@@ -690,11 +720,11 @@
 .location-master-group {
   display: grid;
   align-content: start;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   overflow: visible;
   margin: 0;
-  padding: 14px;
+  padding: 12px;
   border: 1px solid var(--border-color);
   border-radius: var(--gym-radius-md);
   background: var(--bg-elevated);
@@ -704,7 +734,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(170px, 240px);
   align-items: end;
-  gap: 12px;
+  gap: 8px;
 }
 
 .location-master-filters .settings-field {
@@ -883,25 +913,50 @@
 }
 
 .pending-location-mappings {
-  margin-top: 26px;
+  margin-top: 14px;
+}
+
+.pending-location-mappings__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pending-location-mappings .pending-location-mappings__heading h3 {
+  margin: 0;
+}
+
+.pending-location-mappings__count {
+  display: inline-flex;
+  min-height: 26px;
+  align-items: center;
+  padding: 3px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .pending-location-mappings h3 {
-  margin: 0 0 18px;
+  margin: 0 0 8px;
 }
 
 .pending-location-mappings h4 {
-  margin: 18px 0 10px;
+  margin: 8px 0;
   color: var(--text-primary);
   font-size: var(--gym-font-body);
 }
 
 .pending-location-item {
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) minmax(260px, 1.2fr);
-  align-items: end;
-  gap: 14px;
-  padding: 14px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 10px 12px;
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
   border-radius: var(--gym-radius-md);
@@ -912,24 +967,24 @@
 }
 
 .pending-location-item p {
-  margin: 5px 0;
+  margin: 3px 0;
   color: var(--text-secondary);
   font-size: var(--gym-font-body);
 }
 
 .pending-location-item small {
   display: block;
-  margin-top: 5px;
+  margin-top: 3px;
   color: var(--text-secondary);
   font-size: var(--gym-font-caption);
-  line-height: 1.55;
+  line-height: 1.4;
 }
 
 .pending-location-item__action select {
-  min-height: 42px;
+  min-height: 36px;
   width: 100%;
   min-width: 0;
-  padding: 8px 34px 8px 10px;
+  padding: 6px 30px 6px 9px;
   color: var(--text-primary);
   background: var(--bg-input);
   border: 1px solid var(--border-color);
@@ -938,19 +993,22 @@
 }
 
 .pending-location-item__action {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  display: flex;
   align-items: end;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
 .pending-location-item__action .settings-field {
+  width: min(230px, 100%);
   min-width: 0;
 }
 
 .pending-location-item__action > button {
-  min-height: 42px;
+  width: fit-content;
+  min-height: 36px;
+  padding: 0 10px;
+  white-space: nowrap;
 }
 
 @media (max-width: 900px) {
@@ -1018,26 +1076,39 @@
     flex-direction: column;
   }
 
+  .location-management__controls .settings-field {
+    flex-basis: auto;
+  }
+
   .pending-location-item {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .pending-location-item__action {
-    grid-template-columns: minmax(0, 1fr);
+    align-items: flex-start;
+    flex-direction: column;
   }
 
   .location-branch-item {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .location-branch-item__heading,
+  .location-branch-item__details,
+  .location-branch-actions {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
   .location-branch-actions,
   .location-branch-edit {
-    align-items: stretch;
-    flex-direction: column;
+    align-items: center;
+    flex-direction: row;
+    flex-wrap: wrap;
   }
 
   .location-branch-actions > button {
-    width: 100%;
+    width: fit-content;
   }
 
   .location-master-form {
@@ -1045,15 +1116,24 @@
   }
 
   .location-master-form__actions {
-    flex-direction: column;
+    flex-direction: row;
   }
 
   .location-master-form__actions > button {
-    width: 100%;
+    width: fit-content;
   }
 
   .location-master-filters {
-    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    flex-direction: column;
+  }
+
+  .pending-location-item__action .settings-field {
+    width: 100%;
+  }
+
+  .pending-location-item__action > button {
+    width: fit-content;
   }
 
   .location-master-group__heading {
@@ -1094,12 +1174,13 @@
   }
 
   .settings-card-heading-row {
-    align-items: stretch;
-    flex-direction: column;
+    align-items: center;
+    flex-direction: row;
+    flex-wrap: wrap;
   }
 
   .settings-card-heading-row > .create-account-button {
-    width: 100%;
+    width: fit-content;
   }
 
   .account-form {
@@ -1159,14 +1240,14 @@
   }
 
   .account-form-actions {
-    width: 100%;
-    align-items: stretch;
-    flex-direction: column;
+    width: auto;
+    align-items: center;
+    flex-direction: row;
     white-space: normal;
   }
 
   .account-form-actions > button {
-    width: 100%;
+    width: fit-content;
   }
 }
 

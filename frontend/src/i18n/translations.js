@@ -727,6 +727,8 @@ const en = {
   'Belum dipetakan': 'Unmapped',
   'Cabang tujuan': 'Destination branch',
   'Petakan jadwal': 'Map schedule',
+  'Master tersedia': 'Available master data',
+  'Pilih Kelola data untuk melihat master yang tersedia.': 'Select Manage data to view available master data.',
   'Cari': 'Search',
   'Cari master {{name}}': 'Search {{name}} master data',
   'Tidak ada item yang cocok dengan pencarian.': 'No items match this search.',

@@ -39,6 +39,10 @@ const createEmptyMasterForm = () => ({
   isActive: true,
 });
 
+const countAvailableMasterItems = (items = []) => items.filter(
+  (item) => item.isAvailable && !item.archivedAt && item.isActive !== false,
+).length;
+
 function GymLocationManagement({ locations, onLocationsChanged }) {
   const { t } = useI18n();
   const [name, setName] = useState('');
@@ -679,6 +683,24 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
                 {location.status === 'active' ? t('Aktif') : t('Nonaktif')}
               </span>
             </div>
+            <div className="location-branch-item__details">
+              {location.id === activeLocationId && masterData ? (
+                <>
+                  <span>{t('Master tersedia')}</span>
+                  <span>
+                    {countAvailableMasterItems(masterData.packages)} {t('Paket')}
+                  </span>
+                  <span>
+                    {countAvailableMasterItems(masterData.classes)} {t('Kelas')}
+                  </span>
+                  <span>
+                    {countAvailableMasterItems(masterData.trainers)} {t('Trainer')}
+                  </span>
+                </>
+              ) : (
+                <span>{t('Pilih Kelola data untuk melihat master yang tersedia.')}</span>
+              )}
+            </div>
 
             <div className="location-branch-actions">
               <button
@@ -689,7 +711,7 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
                 disabled={isSaving}
               >
                 {location.id === activeLocationId
-                  ? t('Cabang dipilih')
+                  ? t('Dipilih')
                   : t('Kelola data')}
               </button>
               <button
@@ -698,7 +720,7 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
                 onClick={() => handleEditLocation(location)}
                 disabled={isSaving}
               >
-                {t('Edit nama')}
+                {t('Edit')}
               </button>
               <button
                 type="button"
@@ -707,8 +729,8 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
                 disabled={isSaving}
               >
                 {location.status === 'active'
-                  ? t('Nonaktifkan cabang')
-                  : t('Aktifkan cabang')}
+                  ? t('Nonaktifkan')
+                  : t('Aktifkan')}
               </button>
             </div>
           </article>
@@ -717,6 +739,67 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
           <p className="account-description">{t('Belum ada cabang.')}</p>
         )}
       </div>
+      {(isLoading || pendingSchedules.length > 0) && (
+        <section className="pending-location-mappings settings-card">
+          <div className="pending-location-mappings__heading">
+            <h3>{t('Data yang membutuhkan pemetaan Admin')}</h3>
+            {!isLoading && (
+              <span className="pending-location-mappings__count">
+                {pendingSchedules.length} {t('Jadwal')}
+              </span>
+            )}
+          </div>
+          {isLoading ? (
+            <p className="account-description">{t('Memuat data pemetaan...')}</p>
+          ) : (
+            <>
+              <h4>{t('Jadwal tanpa cabang')}</h4>
+              {pendingSchedules.map((schedule, index) => (
+                <article className="pending-location-item" key={schedule.id}>
+                  <div>
+                    <strong>
+                      {t('Jadwal Legacy')} {index + 1}
+                    </strong>
+                    <small>
+                      {t('Kehadiran')}: {schedule.attendanceCount}
+                      {' · '}
+                      {t('Reminder')}: {schedule.reminderCount}
+                    </small>
+                  </div>
+                  <div className="pending-location-item__action">
+                    <label className="settings-field">
+                      <span>{t('Cabang tujuan')}</span>
+                      <select
+                        value={scheduleMappingSelections[schedule.id]
+                          || defaultMappingLocationId}
+                        onChange={(event) => setScheduleMappingSelections((current) => ({
+                          ...current,
+                          [schedule.id]: event.target.value,
+                        }))}
+                        disabled={isSaving || !activeLocations.length}
+                      >
+                        {activeLocations.map((location) => (
+                          <option key={location.id} value={location.id}>
+                            {location.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      className="toggle-account-button"
+                      onClick={() => handleMapSchedule(schedule)}
+                      disabled={isSaving || !activeLocations.length}
+                    >
+                      {t('Petakan jadwal')}
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </>
+          )}
+        </section>
+      )}
       <Modal
         open={Boolean(editingLocationId)}
         title={`${t('Edit nama')} ${locations.find((location) => location.id === editingLocationId)?.name || ''}`}
@@ -1084,63 +1167,6 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
           </p>
         )}
       </Modal>
-
-      <section className="pending-location-mappings settings-card">
-        <h3>{t('Data yang membutuhkan pemetaan Admin')}</h3>
-        {isLoading ? (
-          <p className="account-description">{t('Memuat data pemetaan...')}</p>
-        ) : (
-          <>
-            <h4>{t('Jadwal tanpa cabang')}</h4>
-            {pendingSchedules.length ? (
-              pendingSchedules.map((schedule, index) => (
-                <article className="pending-location-item" key={schedule.id}>
-                  <div>
-                    <strong>
-                      {t('Jadwal Legacy')} {index + 1}
-                    </strong>
-                    <small>
-                      {t('Kehadiran')}: {schedule.attendanceCount}
-                      {' · '}
-                      {t('Reminder')}: {schedule.reminderCount}
-                    </small>
-                  </div>
-                  <div className="pending-location-item__action">
-                    <label className="settings-field">
-                      <span>{t('Cabang tujuan')}</span>
-                      <select
-                        value={scheduleMappingSelections[schedule.id]
-                          || defaultMappingLocationId}
-                        onChange={(event) => setScheduleMappingSelections((current) => ({
-                          ...current,
-                          [schedule.id]: event.target.value,
-                        }))}
-                        disabled={isSaving || !activeLocations.length}
-                      >
-                        {activeLocations.map((location) => (
-                          <option key={location.id} value={location.id}>
-                            {location.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <button
-                      type="button"
-                      className="toggle-account-button"
-                      onClick={() => handleMapSchedule(schedule)}
-                      disabled={isSaving || !activeLocations.length}
-                    >
-                      {t('Petakan jadwal')}
-                    </button>
-                  </div>
-                </article>
-              ))
-            ) : (
-              <p className="account-description">{t('Tidak ada jadwal yang menunggu pemetaan.')}</p>
-            )}
-          </>
-        )}
-      </section>
 
       {errorMessage && (
         <p className="account-description" role="alert">{t(errorMessage)}</p>
