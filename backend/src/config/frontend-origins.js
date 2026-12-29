@@ -1,4 +1,9 @@
-const localOrigins = 'http://localhost:5173,http://localhost:5174';
+const localOrigins = [
+  'http://localhost:5173',
+  'http://localhost:5174',
+  'http://127.0.0.1:5173',
+  'http://127.0.0.1:5174',
+];
 
 const isHttpsOrigin = (value) => {
   try {
@@ -18,9 +23,16 @@ export const getAllowedFrontendOrigins = (environment = process.env) => {
     throw new Error('FRONTEND_URL is required in production');
   }
 
-  const origins = (configuredOrigins || localOrigins)
+  const origins = (configuredOrigins || '')
     .split(',')
-    .map((origin) => origin.trim());
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  if (environment.NODE_ENV !== 'production') {
+    for (const origin of localOrigins) {
+      if (!origins.includes(origin)) origins.push(origin);
+    }
+  }
 
   if (
     environment.NODE_ENV === 'production'
