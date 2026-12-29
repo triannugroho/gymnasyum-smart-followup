@@ -1,0 +1,58 @@
+.admin-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  color: var(--text-primary);
+}
+
+.admin-dashboard__heading {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.admin-dashboard__heading p {
+  margin: 0;
+  color: var(--accent-color);
+  font-size: var(--gym-font-caption);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.admin-dashboard__heading h1 {
+  margin: 0;
+  font-size: var(--gym-font-page-title);
+}
+
+.admin-dashboard__heading span,
+.admin-dashboard__metrics span {
+  color: var(--text-secondary);
+  font-size: var(--gym-font-body);
+}
+
+.admin-dashboard__metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.admin-dashboard__metric {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--bg-card);
+}
+
+.admin-dashboard__metric strong {
+  font-size: var(--gym-font-stat);
+  font-weight: 700;
+}
+
+.admin-dashboard__error {
+  color: var(--danger-color);
+}

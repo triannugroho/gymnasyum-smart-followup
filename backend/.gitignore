@@ -1,0 +1,6 @@
+node_modules/
+.env
+coverage/
+artifacts/priority-research/
+.DS_Store
+npm-debug.log*

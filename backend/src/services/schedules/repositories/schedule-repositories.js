@@ -1,0 +1,559 @@
+import pool from '../../../config/database.js';
+import ReminderSchedulerService from '../../reminders/services/reminder-scheduler-service.js';
+
+const selectSchedule = `
+  SELECT schedule.id,
+    COALESCE(class_category.name, package_category.name, schedule.title) AS title,
+    schedule.description,
+    schedule.type,
+    schedule.gym_location_id AS "gymLocationId",
+    schedule.customer_id AS "customerId",
+    training_customer.name AS "customerName",
+    schedule.class_id AS "classId",
+    class_category.name AS "className",
+    schedule.package_id AS "packageId",
+    package_category.name AS "packageName",
+    schedule.trainer_id AS "trainerId",
+    COALESCE(trainer.name, schedule.trainer_name) AS "trainerName",
+    schedule.location_id AS "locationId",
+    COALESCE(location.name, schedule.location) AS location,
+    schedule.starts_at AS "startsAt",
+    schedule.ends_at AS "endsAt",
+    schedule.status,
+    schedule.reminder_2h_enabled AS "reminder2hEnabled",
+    schedule.created_by AS "createdBy",
+    schedule.created_at AS "createdAt",
+    schedule.updated_at AS "updatedAt",
+    COALESCE(
+      json_agg(DISTINCT jsonb_build_object('id', member.id, 'name', member.name))
+        FILTER (WHERE member.id IS NOT NULL),
+      '[]'::json
+    ) AS members
+  FROM schedules schedule
+  LEFT JOIN customers training_customer
+    ON training_customer.id = schedule.customer_id
+  LEFT JOIN schedule_classes class_category
+    ON class_category.id = schedule.class_id
+  LEFT JOIN schedule_packages package_category
+    ON package_category.id = schedule.package_id
+  LEFT JOIN schedule_trainers trainer
+    ON trainer.id = schedule.trainer_id
+  LEFT JOIN schedule_locations location
+    ON location.id = schedule.location_id
+  LEFT JOIN schedule_members schedule_member
+    ON schedule_member.schedule_id = schedule.id
+    AND schedule_member.removed_at IS NULL
+  LEFT JOIN customers member
+    ON member.id = schedule_member.customer_id
+`;
+
+const groupBySchedule = `
+  GROUP BY schedule.id, training_customer.name, class_category.name,
+    package_category.name, trainer.name, location.name
+`;
+
+const findAll = async ({ upcoming = false, locationId }) => {
+  const conditions = [
+    'schedule.gym_location_id = $1',
+    'schedule.deleted_at IS NULL',
+  ];
+  if (upcoming) {
+    conditions.push("schedule.status = 'scheduled' AND schedule.ends_at >= NOW()");
+  }
+  const whereClause = `WHERE ${conditions.join(' AND ')}`;
+  const order = upcoming
+    ? 'ORDER BY schedule.starts_at ASC'
+    : 'ORDER BY schedule.starts_at DESC';
+  const result = await pool.query(
+    `${selectSchedule} ${whereClause} ${groupBySchedule} ${order}`,
+    [locationId],
+  );
+  return result.rows;
+};
+
+const findById = async (id, locationId) => {
+  const result = await pool.query(
+    `${selectSchedule} WHERE schedule.deleted_at IS NULL AND schedule.id = $2
+     AND schedule.gym_location_id = $1 ${groupBySchedule}`,
+    [locationId, id],
+  );
+  return result.rows[0] || null;
+};
+
+const validateCustomers = async (client, ids, locationId) => {
+  if (!ids.length) return true;
+  const result = await client.query(
+    `SELECT COUNT(customer.id)::int AS count
+     FROM customers customer
+     JOIN customer_memberships membership
+       ON membership.customer_id = customer.id
+       AND membership.gym_location_id = $2
+       AND membership.status = 'active'
+       AND (
+         membership.membership_start IS NULL
+         OR membership.membership_start <= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+       )
+       AND membership.membership_end >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+     WHERE customer.id = ANY($1::uuid[]) AND customer.status = 'active'`,
+    [ids, locationId],
+  );
+  return result.rows[0].count === ids.length;
+};
+
+const validateMemberships = async (
+  client,
+  ids,
+  type,
+  classId,
+  locationId,
+) => {
+  if (!ids.length) return true;
+  const packageType = type === 'group_class'
+    ? 'group_class'
+    : type === 'personal_training'
+      ? 'personal_training'
+      : null;
+  if (!packageType) return false;
+
+  const result = await client.query(
+    `SELECT COUNT(customer.id)::int AS count
+     FROM customers customer
+     JOIN customer_memberships membership
+       ON membership.customer_id = customer.id
+       AND membership.gym_location_id = $5
+       AND membership.status = 'active'
+       AND (
+         membership.membership_start IS NULL
+         OR membership.membership_start <= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+       )
+       AND membership.membership_end >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+     LEFT JOIN schedule_packages package
+       ON package.id = membership.membership_package_id
+     WHERE customer.id = ANY($1::uuid[])
+       AND (
+         (
+           $3 = 'group_class'
+           AND $4::uuid IS NOT NULL
+           AND membership.membership_class_id = $4
+         )
+         OR (
+           $3 = 'personal_training'
+           AND package.usage_type IS NOT NULL
+           AND package.usage_type = $2
+         )
+       )`,
+    [ids, packageType, type, classId || null, locationId],
+  );
+  return result.rows[0].count === ids.length;
+};
+
+const addMembers = async (client, scheduleId, ids) => {
+  for (const customerId of ids) {
+    await client.query(
+      `INSERT INTO schedule_members (schedule_id, customer_id)
+       VALUES ($1, $2)
+       ON CONFLICT (schedule_id, customer_id) WHERE removed_at IS NULL
+       DO UPDATE SET removed_at = NULL`,
+      [scheduleId, customerId],
+    );
+  }
+};
+
+const getParticipantIds = (data) => (
+  data.member_ids?.length
+    ? data.member_ids
+    : data.customer_id
+      ? [data.customer_id]
+      : []
+);
+
+const getMasterRecord = async (
+  client,
+  table,
+  id,
+  locationId,
+  allowInactiveTrainer = false,
+) => {
+  if (!id) return null;
+  const columns = table === 'schedule_packages'
+    ? 'id, name, usage_type'
+    : 'id, name';
+  const config = {
+    schedule_classes: ['gym_location_classes', 'class_id'],
+    schedule_packages: ['gym_location_packages', 'package_id'],
+    schedule_trainers: ['gym_location_trainers', 'trainer_id'],
+  }[table];
+  if (!config) {
+    const result = await client.query(
+      `SELECT ${columns} FROM ${table}
+       WHERE id = $1 AND archived_at IS NULL`,
+      [id],
+    );
+    return result.rows[0] || null;
+  }
+  const activeCondition = table === 'schedule_trainers' && !allowInactiveTrainer
+    ? 'AND master.is_active = TRUE'
+    : '';
+  const result = await client.query(
+    `SELECT master.${columns.replaceAll(', ', ', master.')}
+     FROM ${table} master
+     JOIN ${config[0]} mapping
+       ON mapping.${config[1]} = master.id
+       AND mapping.gym_location_id = $2
+       AND mapping.is_available = TRUE
+     WHERE master.id = $1 AND master.archived_at IS NULL ${activeCondition}
+     FOR SHARE OF mapping, master`,
+    [id, locationId],
+  );
+  return result.rows[0] || null;
+};
+
+const getScheduleMasterRecords = async (
+  client,
+  data,
+  locationId,
+  allowExistingInactiveTrainer = false,
+) => {
+  const classCategory = await getMasterRecord(
+    client,
+    'schedule_classes',
+    data.class_id,
+    locationId,
+  );
+  const packageCategory = await getMasterRecord(
+    client,
+    'schedule_packages',
+    data.package_id,
+    locationId,
+  );
+  const trainer = await getMasterRecord(
+    client,
+    'schedule_trainers',
+    data.trainer_id,
+    locationId,
+    allowExistingInactiveTrainer,
+  );
+  const location = await getMasterRecord(
+    client,
+    'schedule_locations',
+    data.location_id,
+    locationId,
+  );
+  if (
+    (data.class_id && !classCategory)
+    || (data.package_id && !packageCategory)
+    || (data.trainer_id && !trainer)
+    || (data.location_id && !location)
+  ) {
+    return { invalidMaster: true };
+  }
+  return { classCategory, packageCategory, trainer, location };
+};
+
+const validateScheduleCategories = (type, masterRecords) => {
+  if (type !== 'group_class' && masterRecords.classCategory) return false;
+  if (!masterRecords.packageCategory) return true;
+  const expectedPackageType = type === 'group_class'
+    ? 'group_class'
+    : type === 'personal_training'
+      ? 'personal_training'
+      : null;
+  return masterRecords.packageCategory.usage_type === expectedPackageType;
+};
+
+const defaultScheduleTitle = (type) => (
+  type === 'group_class' ? 'Kelas Grup' : 'Personal Training'
+);
+
+const create = async (data, createdBy, locationId) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const participantIds = getParticipantIds(data);
+    if (!(await validateCustomers(client, participantIds, locationId))) {
+      await client.query('ROLLBACK');
+      return { invalidCustomer: true };
+    }
+    if (!(await validateMemberships(
+      client,
+      participantIds,
+      data.type,
+      data.class_id,
+      locationId,
+    ))) {
+      await client.query('ROLLBACK');
+      return { invalidMembership: true };
+    }
+    const masterRecords = await getScheduleMasterRecords(
+      client,
+      data,
+      locationId,
+    );
+    if (masterRecords.invalidMaster) {
+      await client.query('ROLLBACK');
+      return { invalidMaster: true };
+    }
+    if (!validateScheduleCategories(data.type, masterRecords)) {
+      await client.query('ROLLBACK');
+      return { invalidCategory: true };
+    }
+
+    const title = masterRecords.classCategory?.name
+      || masterRecords.packageCategory?.name
+      || data.title
+      || defaultScheduleTitle(data.type);
+    const trainerName = masterRecords.trainer?.name
+      || data.trainer_name
+      || null;
+    const locationName = masterRecords.location?.name
+      || data.location
+      || null;
+
+    const result = await client.query(
+      `INSERT INTO schedules
+         (title, description, type, customer_id, trainer_name, location,
+          starts_at, ends_at, reminder_2h_enabled, created_by,
+          class_id, package_id, trainer_id, location_id, gym_location_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+       RETURNING id`,
+      [
+        title,
+        data.description || null,
+        data.type,
+        data.type === 'personal_training' ? participantIds[0] : null,
+        trainerName,
+        locationName,
+        data.starts_at,
+        data.ends_at,
+        data.reminder_2h_enabled || false,
+        createdBy,
+        data.class_id || null,
+        data.package_id || null,
+        data.trainer_id || null,
+        data.location_id || null,
+        locationId,
+      ],
+    );
+
+    await addMembers(client, result.rows[0].id, participantIds);
+    await ReminderSchedulerService.reconcileScheduleReminders(
+      client,
+      result.rows[0].id,
+    );
+    await client.query('COMMIT');
+    return {
+      schedule: await findById(result.rows[0].id, locationId),
+    };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+};
+
+const update = async (id, data, locationId) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const existingResult = await client.query(
+      `SELECT id, type, customer_id AS "customerId",
+         title, description, trainer_name, location, starts_at, ends_at, status,
+         reminder_2h_enabled, class_id AS "classId", package_id AS "packageId",
+         trainer_id AS "trainerId", location_id AS "locationId"
+       FROM schedules
+       WHERE id = $1 AND gym_location_id = $2 AND deleted_at IS NULL
+       FOR UPDATE`,
+      [id, locationId],
+    );
+    if (!existingResult.rowCount) {
+      await client.query('ROLLBACK');
+      return { notFound: true };
+    }
+
+    const existing = existingResult.rows[0];
+    const masterData = {
+      ...data,
+      class_id: Object.hasOwn(data, 'class_id') ? data.class_id : existing.classId,
+      package_id: Object.hasOwn(data, 'package_id') ? data.package_id : existing.packageId,
+      trainer_id: Object.hasOwn(data, 'trainer_id') ? data.trainer_id : existing.trainerId,
+      location_id: Object.hasOwn(data, 'location_id') ? data.location_id : existing.locationId,
+    };
+    const participantIds = getParticipantIds(data);
+    if (!(await validateCustomers(client, participantIds, locationId))) {
+      await client.query('ROLLBACK');
+      return { invalidCustomer: true };
+    }
+    const masterRecords = await getScheduleMasterRecords(
+      client,
+      masterData,
+      locationId,
+      masterData.trainer_id === existing.trainerId,
+    );
+    if (masterRecords.invalidMaster) {
+      await client.query('ROLLBACK');
+      return { invalidMaster: true };
+    }
+    if (!validateScheduleCategories(data.type, masterRecords)) {
+      await client.query('ROLLBACK');
+      return { invalidCategory: true };
+    }
+    if (!(await validateMemberships(
+      client,
+      participantIds,
+      data.type,
+      masterData.class_id,
+      locationId,
+    ))) {
+      await client.query('ROLLBACK');
+      return { invalidMembership: true };
+    }
+
+    const scheduleType = data.type;
+    const memberIds = participantIds;
+
+    const attendedResult = await client.query(
+      `SELECT customer_id
+       FROM attendances
+       WHERE schedule_id = $1 AND status IN ('present', 'late')`,
+      [id],
+    );
+    if (attendedResult.rows.some(
+      (attendance) => !memberIds.includes(attendance.customer_id),
+    )) {
+      await client.query('ROLLBACK');
+      return { attendanceConflict: true };
+    }
+
+    const title = masterRecords.classCategory?.name
+      || masterRecords.packageCategory?.name
+      || data.title
+      || (existing.classId || existing.packageId
+        ? defaultScheduleTitle(scheduleType)
+        : existing.title);
+    const description = Object.hasOwn(data, 'description')
+      ? data.description || null
+      : existing.description;
+    const trainerName = Object.hasOwn(data, 'trainer_id')
+      ? masterRecords.trainer?.name || null
+      : (data.trainer_name || masterRecords.trainer?.name || existing.trainer_name);
+    const locationName = Object.hasOwn(data, 'location_id')
+      ? masterRecords.location?.name || null
+      : (data.location || masterRecords.location?.name || existing.location);
+
+    await client.query(
+      `UPDATE schedules
+       SET title = $1, description = $2, type = $3, customer_id = $4,
+           trainer_name = $5, location = $6, starts_at = $7, ends_at = $8,
+           reminder_2h_enabled = $9, class_id = $10,
+           package_id = $11, trainer_id = $12, location_id = $13,
+           updated_at = NOW()
+       WHERE id = $14 AND gym_location_id = $15`,
+      [
+        title,
+        description,
+        scheduleType,
+        scheduleType === 'personal_training' ? memberIds[0] : null,
+        trainerName,
+        locationName,
+        data.starts_at,
+        data.ends_at,
+        Object.hasOwn(data, 'reminder_2h_enabled')
+          ? Boolean(data.reminder_2h_enabled)
+          : existing.reminder_2h_enabled,
+        masterData.class_id || null,
+        masterData.package_id || null,
+        masterData.trainer_id || null,
+        masterData.location_id || null,
+        id,
+        locationId,
+      ],
+    );
+
+    await client.query(
+      `UPDATE schedule_members
+       SET removed_at = COALESCE(removed_at, NOW())
+       WHERE schedule_id = $1 AND removed_at IS NULL
+         AND NOT (customer_id = ANY($2::uuid[]))`,
+      [id, memberIds],
+    );
+    await addMembers(client, id, memberIds);
+
+    const invalidateDraft = existing.title !== title
+      || existing.classId !== (masterData.class_id || null)
+      || existing.packageId !== (masterData.package_id || null)
+      || existing.trainerId !== (masterData.trainer_id || null)
+      || existing.locationId !== (masterData.location_id || null)
+      || existing.trainer_name !== trainerName
+      || existing.location !== locationName
+      || new Date(existing.starts_at).getTime() !== new Date(data.starts_at).getTime()
+      || new Date(existing.ends_at).getTime() !== new Date(data.ends_at).getTime()
+      || existing.description !== description;
+    await ReminderSchedulerService.reconcileScheduleReminders(
+      client,
+      id,
+      { invalidateDraft },
+    );
+    await client.query('COMMIT');
+    return { schedule: await findById(id, locationId) };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+};
+
+const remove = async (id, locationId) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const schedule = await client.query(
+      `SELECT id FROM schedules
+       WHERE id = $1 AND gym_location_id = $2 AND deleted_at IS NULL
+       FOR UPDATE`,
+      [id, locationId],
+    );
+    if (!schedule.rowCount) {
+      await client.query('ROLLBACK');
+      return { deleted: false };
+    }
+    const reminders = await client.query(
+      `SELECT EXISTS(
+         SELECT 1 FROM reminders WHERE schedule_id = $1
+       ) AS has_reminders`,
+      [id],
+    );
+    if (reminders.rows[0].has_reminders) {
+      await client.query('ROLLBACK');
+      return { reminderConflict: true };
+    }
+    const result = await client.query(
+      `SELECT EXISTS(
+         SELECT 1 FROM attendances WHERE schedule_id = $1
+       ) AS has_attendance`,
+      [id],
+    );
+    if (result.rows[0].has_attendance) {
+      await client.query('ROLLBACK');
+      return { attendanceConflict: true };
+    }
+    const deleted = await client.query(
+      `UPDATE schedules
+       SET deleted_at = NOW(), updated_at = NOW()
+       WHERE id = $1 AND gym_location_id = $2 AND deleted_at IS NULL
+       RETURNING id`,
+      [id, locationId],
+    );
+    await client.query('COMMIT');
+    return { deleted: deleted.rowCount > 0 };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+};
+
+const ScheduleRepositories = { findAll, findById, create, update, remove };
+export default ScheduleRepositories;

@@ -1,0 +1,175 @@
+.responsive-customer-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  align-items: stretch;
+  gap: 14px;
+  padding: 16px;
+}
+
+.responsive-customer-cards__message {
+  display: block;
+}
+
+@media (max-width: 900px) {
+  .responsive-customer-cards {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  }
+
+  .responsive-customer-card {
+    padding: 16px;
+  }
+
+  .responsive-customer-card__header {
+    display: flex;
+    min-width: 0;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .responsive-customer-card__header h3 {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-size: var(--gym-font-card);
+    line-height: 1.35;
+  }
+
+  .responsive-customer-card__status {
+    flex: 0 0 auto;
+    max-width: 48%;
+    padding: 5px 9px;
+    border: 1px solid var(--status-success-border);
+    border-radius: 999px;
+    background: var(--status-success-bg);
+    color: var(--status-success-text);
+    font-size: var(--gym-font-caption);
+    font-weight: 700;
+    line-height: 1.3;
+    text-align: center;
+  }
+
+  .responsive-customer-card__status.status-review,
+  .responsive-customer-card__status.is-unknown {
+    border-color: var(--status-warning-border);
+    background: var(--status-warning-bg);
+    color: var(--status-warning-text);
+  }
+
+  .responsive-customer-card__status.status-inactive,
+  .responsive-customer-card__status.is-expired {
+    border-color: var(--status-danger-border);
+    background: var(--status-danger-bg);
+    color: var(--status-danger-text);
+  }
+
+  .responsive-customer-card__fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 13px 12px;
+    margin: 0;
+  }
+
+  .responsive-customer-card__field {
+    min-width: 0;
+  }
+
+  .responsive-customer-card__field dt {
+    margin-bottom: 4px;
+    color: var(--text-secondary);
+    font-size: var(--gym-font-caption);
+    line-height: 1.35;
+  }
+
+  .responsive-customer-card__field dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-size: var(--gym-font-body);
+    line-height: 1.45;
+  }
+
+  .responsive-customer-card__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+    padding-top: 13px;
+    border-top: 1px solid var(--border-color);
+  }
+
+  .responsive-customer-card__actions > button,
+  .responsive-customer-card__actions > details > summary {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: var(--gym-font-caption);
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .responsive-customer-card__actions > button:hover,
+  .responsive-customer-card__actions > details > summary:hover {
+    border-color: var(--accent-color);
+  }
+
+  .responsive-customer-card__actions > button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .responsive-customer-card__actions > details {
+    position: relative;
+    flex: 0 0 100%;
+  }
+
+  .responsive-customer-card__details {
+    width: 100%;
+    margin-top: 9px;
+    padding: 13px;
+    border: 1px solid var(--border-color);
+    border-radius: 9px;
+    background: var(--bg-card);
+    box-shadow: var(--gym-shadow-card);
+  }
+
+  .responsive-customer-card__details > div + div {
+    margin-top: 10px;
+  }
+
+  .responsive-customer-card__details dt {
+    margin-bottom: 3px;
+    color: var(--text-secondary);
+    font-size: var(--gym-font-caption);
+  }
+
+  .responsive-customer-card__details dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-size: var(--gym-font-caption);
+    line-height: 1.45;
+  }
+
+  .responsive-customer-cards__message {
+    margin: 0;
+    padding: 20px;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    color: var(--text-secondary);
+    text-align: center;
+  }
+}
+
+@media (max-width: 380px) {
+  .responsive-customer-card__fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
