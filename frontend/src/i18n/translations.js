@@ -32,6 +32,7 @@ const en = {
   'PORTAL CUSTOMER': 'CUSTOMER PORTAL',
   'PENGATURAN AKUN': 'ACCOUNT SETTINGS',
   'Selamat datang di Gymnasyum.': 'Welcome to Gymnasyum.',
+  'Waktu saat ini': 'Current time',
   'Pengaturan akun': 'Account settings',
   'Menghapus akun akan menonaktifkan akses login tanpa menghapus riwayat operasional.': 'Deleting your account disables login without removing operational history.',
   'Hapus akun Customer': 'Delete Customer account',

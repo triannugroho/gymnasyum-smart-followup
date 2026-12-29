@@ -14,6 +14,7 @@ import '../../assets/styles/customer/CustomerDashboard.css';
 
 function CustomerDashboard() {
   const { t, formatDate, formatDateTime, formatNumber } = useI18n();
+  const [currentTime, setCurrentTime] = useState(() => new Date());
   const [dashboard, setDashboard] = useState(null);
   const [memberships, setMemberships] = useState([]);
   const [schedules, setSchedules] = useState([]);
@@ -37,6 +38,13 @@ function CustomerDashboard() {
   const [requestError, setRequestError] = useState('');
   const [requestMessage, setRequestMessage] = useState('');
   const hasPendingRequest = dashboard?.membershipRequest?.status === 'pending';
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      setCurrentTime(new Date());
+    }, 1000);
+    return () => window.clearInterval(intervalId);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -235,6 +243,26 @@ function CustomerDashboard() {
     approved: 'approved',
     rejected: 'rejected',
   }[membershipRequestStatus] || 'completed';
+  const clockParts = new Intl.DateTimeFormat(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(currentTime);
+  const clockTime = ['hour', 'minute', 'second']
+    .map((partType) => clockParts.find((part) => part.type === partType).value)
+    .join(':');
+  const timeZone = new Intl.DateTimeFormat('id-ID', {
+    timeZoneName: 'short',
+  }).formatToParts(currentTime)
+    .find((part) => part.type === 'timeZoneName')?.value
+    || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const currentDate = new Intl.DateTimeFormat(undefined, {
+    weekday: 'long',
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  }).format(currentTime);
 
   return (
     <section className="customer-dashboard">
@@ -243,6 +271,31 @@ function CustomerDashboard() {
           <span className="customer-dashboard__eyebrow">{t('PORTAL CUSTOMER')}</span>
           <h1>{t('Dashboard Customer')}</h1>
           <p>{t('Selamat datang di Gymnasyum.')}</p>
+        </div>
+        <div className="customer-dashboard__header-meta">
+          <div className="customer-dashboard__clock">
+            <span className="customer-dashboard__header-label">{t('Waktu saat ini')}</span>
+            <div className="customer-dashboard__clock-time">
+              <time
+                className="customer-dashboard__clock-value"
+                dateTime={currentTime.toISOString()}
+              >
+                {clockTime}
+              </time>
+              <span className="customer-dashboard__clock-zone">{timeZone}</span>
+            </div>
+            <span className="customer-dashboard__clock-date">{currentDate}</span>
+          </div>
+          {dashboard && (
+            <div className="customer-dashboard__header-last-visit">
+              <span className="customer-dashboard__header-label">{t('Kunjungan terakhir')}</span>
+              <strong>
+                {dashboard.lastVisitAt
+                  ? formatDateTime(dashboard.lastVisitAt)
+                  : t('Belum ada kunjungan tercatat')}
+              </strong>
+            </div>
+          )}
         </div>
       </header>
       {isLoading && <p role="status">{t('Memuat ringkasan dashboard...')}</p>}
@@ -269,12 +322,6 @@ function CustomerDashboard() {
               <strong>{formatNumber(dashboard.totalVisits || 0)}</strong>
             </article>
           </div>
-          <p className="customer-dashboard__last-visit">
-            {t('Kunjungan terakhir')}:{' '}
-            {dashboard.lastVisitAt
-              ? formatDateTime(dashboard.lastVisitAt)
-              : t('Belum ada kunjungan tercatat')}
-          </p>
           <section className="customer-dashboard__section" aria-labelledby="customer-memberships-title">
             <div className="customer-dashboard__section-heading">
               <h2 id="customer-memberships-title">{t('Membership aktif')}</h2>
