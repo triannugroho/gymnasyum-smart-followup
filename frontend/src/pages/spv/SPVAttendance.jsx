@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ClipboardList, UserRound, UsersRound } from 'lucide-react';
 import {
   createAttendance,
   changeAttendanceStatus,
@@ -16,6 +17,7 @@ import {
   canManageAttendanceOperations,
   isStaleAttendanceCorrectionError,
 } from '../../utils/attendanceOperations.js';
+import '../../assets/styles/shared/DashboardMetrics.css';
 import '../../assets/styles/spv/SPVAttendance.css';
 import useI18n from '../../i18n/useI18n.js';
 import Modal from '../../components/Modal.jsx';
@@ -330,7 +332,7 @@ function SPVAttendance({ currentUserRole }) {
         <div className="spv-attendance-card">
           <div className="spv-attendance-card-top">
             <span>{t('Total Kunjungan')}</span>
-            <span className="spv-attendance-icon">📋</span>
+            <span className="dashboard-metric-icon"><ClipboardList aria-hidden="true" /></span>
           </div>
           <h2>{formatNumber(summary.totalVisits)}</h2>
           <p>{t('Seluruh kunjungan tercatat')}</p>
@@ -339,7 +341,7 @@ function SPVAttendance({ currentUserRole }) {
         <div className="spv-attendance-card">
           <div className="spv-attendance-card-top">
             <span>{t('Member Berkunjung')}</span>
-            <span className="spv-attendance-icon">👥</span>
+            <span className="dashboard-metric-icon"><UsersRound aria-hidden="true" /></span>
           </div>
           <h2>{formatNumber(summary.uniqueMembers)}</h2>
           <p>{t('Jumlah member unik')}</p>
@@ -348,7 +350,7 @@ function SPVAttendance({ currentUserRole }) {
         <div className="spv-attendance-card">
           <div className="spv-attendance-card-top">
             <span>{t('Petugas Pencatat')}</span>
-            <span className="spv-attendance-icon">👤</span>
+            <span className="dashboard-metric-icon"><UserRound aria-hidden="true" /></span>
           </div>
           <h2>{formatNumber(summary.recordingStaff)}</h2>
           <p>{t('Petugas yang pernah mencatat kunjungan')}</p>

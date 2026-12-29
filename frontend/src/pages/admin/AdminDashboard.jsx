@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   Bell,
   CalendarDays,
-  Dumbbell,
+  IdCard,
   MessageCircle,
   Users,
 } from 'lucide-react';
@@ -14,7 +14,7 @@ import '../../assets/styles/admin/AdminDashboard.css';
 
 const metrics = [
   { key: 'customerCount', label: 'Pelanggan', Icon: Users },
-  { key: 'activeMemberships', label: 'Membership aktif', Icon: Dumbbell },
+  { key: 'activeMemberships', label: 'Membership aktif', Icon: IdCard },
   { key: 'scheduledSchedules', label: 'Jadwal mendatang', Icon: CalendarDays },
   { key: 'openFollowups', label: 'Follow-up terbuka', Icon: MessageCircle },
   { key: 'scheduledReminders', label: 'Reminder terjadwal', Icon: Bell },

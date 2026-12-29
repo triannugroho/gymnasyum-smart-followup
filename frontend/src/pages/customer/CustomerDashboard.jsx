@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Activity, CalendarDays, Dumbbell } from 'lucide-react';
+import { Activity, CalendarDays, IdCard } from 'lucide-react';
 import {
   cancelCustomerPortalMembershipRequest,
   createCustomerPortalMembershipRequest,
@@ -276,7 +276,7 @@ function CustomerDashboard() {
             <article>
               <div className="dashboard-metric-header">
                 <span>{t('Membership aktif')}</span>
-                <span className="dashboard-metric-icon"><Dumbbell aria-hidden="true" /></span>
+                <span className="dashboard-metric-icon"><IdCard aria-hidden="true" /></span>
               </div>
               <strong>{formatNumber(dashboard.activeMembershipCount || 0)}</strong>
             </article>
