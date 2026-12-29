@@ -37,6 +37,7 @@ function WorkspaceSidebar({
   selectedLocationId,
   onLocationChange,
   allLocationsLabel,
+  includeAllLocations,
   inactiveLocationLabel,
   isLocationActive,
   locationLoadError,
@@ -169,7 +170,7 @@ function WorkspaceSidebar({
                 allLocationsLabel={allLocationsLabel || 'Semua cabang'}
                 inactiveLocationLabel={inactiveLocationLabel || 'Tidak aktif'}
                 isLocationActive={pickerIsLocationActive}
-                includeAllLocations={isAdmin}
+                includeAllLocations={includeAllLocations ?? isAdmin}
                 disabled={isOperationalUser && pickerLocations.length === 0}
               />
               {pickerLocationLoadError && (

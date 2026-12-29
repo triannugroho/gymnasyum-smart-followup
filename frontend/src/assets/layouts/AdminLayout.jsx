@@ -23,6 +23,7 @@ function AdminLayout({
   activePage,
   locations = [],
   selectedLocationId,
+  includeAllLocations = true,
   onLocationChange,
   locationLoadError,
 }) {
@@ -55,6 +56,7 @@ function AdminLayout({
         location={selectedLocation?.name || t('Semua cabang')}
         locations={locations}
         selectedLocationId={selectedLocationId}
+        includeAllLocations={includeAllLocations}
         onLocationChange={onLocationChange}
         allLocationsLabel={t('Semua cabang')}
         inactiveLocationLabel={t('Tidak aktif')}

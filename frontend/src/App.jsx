@@ -628,7 +628,10 @@ function App() {
       onNavigate={handleNavigate}
       activePage={activePage}
       locations={adminLocations}
-      selectedLocationId={adminLocationId}
+      selectedLocationId={activePage === 'absensi'
+        ? adminLocationId || session.gym_location_id
+        : adminLocationId}
+      includeAllLocations={activePage !== 'absensi'}
       onLocationChange={handleAdminLocationChange}
       locationLoadError={adminLocationLoadError}
     >

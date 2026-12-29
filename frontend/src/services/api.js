@@ -226,8 +226,12 @@ export const registerCustomer = (customerData) =>
     body: JSON.stringify(customerData),
   }, false);
 
-export const getCurrentUser = () =>
-  apiRequest('/auth/me');
+export const getCurrentUser = async () => {
+  if (!getAccessToken() && !(await refreshAccessToken())) {
+    throw sessionExpiredError();
+  }
+  return apiRequest('/auth/me');
+};
 
 export const getCustomerPortalDashboard = () =>
   apiRequest('/customers/me/dashboard');
