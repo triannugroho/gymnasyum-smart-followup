@@ -10,7 +10,11 @@
   reminders, retry handling, and graceful process shutdown.
 - Employee roles and separate Customer Login/Customer Portal access.
 - Role-specific Admin, SPV, and Customer dashboards; Customer Dashboard
-  summary data is loaded through the authenticated Customer self-service API.
+  summary, active memberships, and eligible upcoming schedules are loaded
+  through authenticated Customer self-service APIs.
+- Customers can view and update WhatsApp contact permission for their own
+  current active memberships; other roles and inactive memberships cannot use
+  that self-service update.
 - Customer Portal linking through a short-lived, single-use code issued by an
   authorized SPV after identity verification.
 - SPV review/approval workflow for generated reminder and follow-up drafts.
@@ -94,9 +98,11 @@ for new or updated internal accounts. SPV workflows may continue to reference
 existing active Staff records as assignees; those accounts still cannot sign
 in or access the assigned work through the application.
 
-The Customer Dashboard loads only the `/customers/me/dashboard` endpoint. The
-API derives the linked customer from the authenticated user; it does not
-accept a customer ID from the browser.
+The Customer Dashboard uses `/customers/me/dashboard`,
+`/customers/me/memberships`, and `/customers/me/schedules`. Each API derives
+the linked customer from the authenticated user; it does not accept a customer
+ID from the browser. Upcoming schedules additionally require an active
+membership at the schedule's branch and an active schedule enrollment.
 
 ## Other release boundaries
 

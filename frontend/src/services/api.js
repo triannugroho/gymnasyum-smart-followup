@@ -235,6 +235,17 @@ export const getCustomerPortalDashboard = () =>
 export const getCustomerPortalMemberships = () =>
   apiRequest('/customers/me/memberships');
 
+export const updateCustomerPortalMembershipContactPermission = (
+  id,
+  contactPermission,
+) => apiRequest(
+  `/customers/me/memberships/${encodeURIComponent(id)}/contact-permission`,
+  {
+    method: 'PATCH',
+    body: JSON.stringify({ contact_permission: contactPermission }),
+  },
+);
+
 export const getCustomerPortalMembershipOptions = (locationId) => {
   const query = new URLSearchParams({ location_id: locationId }).toString();
   return apiRequest(`/customers/me/membership-options?${query}`);

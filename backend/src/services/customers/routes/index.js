@@ -15,6 +15,7 @@ import {
   issuePortalLinkCode,
   getPortalProfile,
   getPortalMemberships,
+  updatePortalMembershipContactPermission,
   getPortalDashboard,
   getPortalMembershipOptions,
   createPortalMembershipRequest,
@@ -34,6 +35,8 @@ import {
   listCustomerSchema,
   membershipOptionsQuerySchema,
   createMembershipRequestSchema,
+  membershipIdSchema,
+  membershipContactPermissionSchema,
   membershipRequestIdSchema,
 } from '../validator/schema.js';
 
@@ -55,6 +58,20 @@ const validate = (schema, source = 'body') => (req, res, next) => {
 
 const validateId = validate(customerIdSchema, 'params');
 
+const validateMembershipContactPermission = (req, res, next) => {
+  const params = membershipIdSchema.validate(req.params);
+  const body = membershipContactPermissionSchema.validate(req.body);
+  const error = params.error || body.error;
+  if (error) {
+    return res.status(400).json({
+      status: 'error',
+      message: error.details[0].message,
+    });
+  }
+  req.validated = { ...params.value, ...body.value };
+  return next();
+};
+
 router.post(
   '/:id/portal-link-code',
   authentication,
@@ -74,6 +91,13 @@ router.get(
   authentication,
   authorization('customer'),
   getPortalMemberships,
+);
+router.patch(
+  '/me/memberships/:id/contact-permission',
+  authentication,
+  authorization('customer'),
+  validateMembershipContactPermission,
+  updatePortalMembershipContactPermission,
 );
 router.get(
   '/me/dashboard',

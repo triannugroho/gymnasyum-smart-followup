@@ -7,6 +7,7 @@ import {
   getCustomerPortalMembershipOptions,
   getCustomerPortalMemberships,
   getCustomerPortalSchedules,
+  updateCustomerPortalMembershipContactPermission,
 } from '../../services/api.js';
 import useI18n from '../../i18n/useI18n.js';
 import Modal from '../../components/Modal.jsx';
@@ -36,6 +37,9 @@ function CustomerDashboard() {
   const [isCancellingRequest, setIsCancellingRequest] = useState(false);
   const [requestError, setRequestError] = useState('');
   const [requestMessage, setRequestMessage] = useState('');
+  const [isSavingContactPermission, setIsSavingContactPermission] = useState(false);
+  const [contactPermissionError, setContactPermissionError] = useState('');
+  const [contactPermissionMessage, setContactPermissionMessage] = useState('');
   const hasPendingRequest = dashboard?.membershipRequest?.status === 'pending';
 
   useEffect(() => {
@@ -217,10 +221,40 @@ function CustomerDashboard() {
     }
   };
 
+  const handleContactPermissionChange = async (membershipId, contactPermission) => {
+    setIsSavingContactPermission(true);
+    setContactPermissionError('');
+    setContactPermissionMessage('');
+    try {
+      const result = await updateCustomerPortalMembershipContactPermission(
+        membershipId,
+        contactPermission,
+      );
+      setMemberships((current) => current.map((membership) => (
+        membership.id === result.membership.id
+          ? { ...membership, contactPermission: result.membership.contactPermission }
+          : membership
+      )));
+      setContactPermissionMessage(t('Izin kontak WhatsApp berhasil diperbarui.'));
+    } catch (error) {
+      setContactPermissionError(error.message);
+    } finally {
+      setIsSavingContactPermission(false);
+    }
+  };
+
   const activeMemberships = memberships.filter(
     (membership) => membership.isCurrent,
   );
   const membershipRequestStatus = dashboard?.membershipRequest?.status;
+  const showMembershipRequestStatus = Boolean(
+    dashboard?.membershipRequest
+    && !(
+      dashboard.membershipRequest.status === 'cancelled'
+      && activeMemberships.length > 0
+      && !hasPendingRequest
+    ),
+  );
   const membershipRequestStatusClass = {
     pending: 'pending',
     cancelled: 'cancelled',
@@ -306,7 +340,7 @@ function CustomerDashboard() {
                   ))}
               </div>
             )}
-            {dashboard.membershipRequest && (
+            {showMembershipRequestStatus && (
               <div
                 className={`customer-dashboard__request-status customer-dashboard__request-status--${membershipRequestStatusClass}`}
                 role="status"
@@ -414,11 +448,60 @@ function CustomerDashboard() {
           <section className="customer-dashboard__section" aria-labelledby="customer-contact-permission-title">
             <div className="customer-dashboard__section-heading">
               <h2 id="customer-contact-permission-title">{t('Izin kontak')}</h2>
-              <p>{t('Pengaturan izin kontak belum tersedia di portal Customer.')}</p>
+              <p>{t('Atur izin kontak WhatsApp untuk setiap membership aktif Anda.')}</p>
             </div>
-            <p className="customer-dashboard__notice">
-              {t('Izin kontak dikelola untuk setiap membership. Hubungi tim cabang Anda untuk melihat atau mengubah pengaturan ini.')}
-            </p>
+            {activeMemberships.length === 0 ? (
+              <p className="customer-dashboard__empty-state">
+                {t('Tidak ada membership aktif untuk pengaturan izin kontak.')}
+              </p>
+            ) : (
+              <div className="customer-dashboard__contact-permissions">
+                {activeMemberships.map((membership) => (
+                  <article
+                    className="customer-dashboard__contact-permission"
+                    key={membership.id}
+                  >
+                    <div className="customer-dashboard__contact-permission-info">
+                      <strong>{membership.packageName || t('Membership')}</strong>
+                      <span>{membership.locationName || t('Belum ditentukan')}</span>
+                      <span>
+                        {t(membership.contactPermission
+                          ? 'Izin kontak WhatsApp aktif'
+                          : 'Izin kontak WhatsApp nonaktif')}
+                      </span>
+                    </div>
+                    <label className="customer-dashboard__contact-toggle">
+                      <input
+                        type="checkbox"
+                        aria-label={`${t('Ubah izin kontak WhatsApp untuk')} ${membership.packageName || t('Membership')}`}
+                        checked={Boolean(membership.contactPermission)}
+                        disabled={isSavingContactPermission}
+                        onChange={(event) => handleContactPermissionChange(
+                          membership.id,
+                          event.target.checked,
+                        )}
+                      />
+                      <span className="customer-dashboard__contact-toggle-track" aria-hidden="true" />
+                    </label>
+                  </article>
+                ))}
+              </div>
+            )}
+            {isSavingContactPermission && (
+              <p className="customer-dashboard__notice" role="status">
+                {t('Menyimpan izin kontak...')}
+              </p>
+            )}
+            {contactPermissionMessage && (
+              <p className="customer-dashboard__notice" role="status">
+                {contactPermissionMessage}
+              </p>
+            )}
+            {contactPermissionError && (
+              <p className="customer-dashboard__notice customer-dashboard__notice--error" role="alert">
+                {t(contactPermissionError)}
+              </p>
+            )}
           </section>
         </div>
       )}

@@ -156,6 +156,7 @@ const serializeMembership = (membership) => ({
   locationName: membership.locationName,
   membershipStart: membership.membershipStart,
   membershipEnd: membership.membershipEnd,
+  contactPermission: membership.contactPermission,
   status: membership.status,
   isCurrent: membership.isCurrent,
 });
@@ -386,6 +387,25 @@ const createCustomerPortalService = ({
       const customerRepository = await getRepository();
       const memberships = await customerRepository.findPortalMembershipsByUserId(userId);
       return memberships.map(serializeMembership);
+    },
+
+    async updateMembershipContactPermission(user, membershipId, contactPermission) {
+      requireRole(user, 'customer');
+      await requireLinkedCustomer(user.id);
+      const customerRepository = await getRepository();
+      const membership = await customerRepository
+        .updatePortalMembershipContactPermission({
+          userId: user.id,
+          membershipId,
+          contactPermission,
+        });
+      if (!membership) {
+        throw new CustomerPortalError(
+          'Membership aktif tidak ditemukan atau tidak dapat diubah.',
+          404,
+        );
+      }
+      return membership;
     },
 
     async getMembershipOptions(user, locationId) {

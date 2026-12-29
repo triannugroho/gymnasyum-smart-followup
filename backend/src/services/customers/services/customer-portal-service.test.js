@@ -4,7 +4,10 @@ import {
   createCustomerPortalService,
   CustomerPortalError,
 } from './customer-portal-service.js';
-import { createMembershipRequestSchema } from '../validator/schema.js';
+import {
+  createMembershipRequestSchema,
+  membershipContactPermissionSchema,
+} from '../validator/schema.js';
 
 const customerUser = { id: 'user-1', role: 'customer' };
 const spvUser = { id: 'spv-1', role: 'spv' };
@@ -25,8 +28,31 @@ test('membership request validation requires a trainer UUID', () => {
   );
 });
 
+test('contact permission validation accepts only a required boolean', () => {
+  assert.equal(
+    membershipContactPermissionSchema.validate({
+      contact_permission: false,
+    }).error,
+    undefined,
+  );
+  assert.ok(
+    membershipContactPermissionSchema.validate({
+      contact_permission: 'true',
+    }).error,
+  );
+  assert.ok(membershipContactPermissionSchema.validate({}).error);
+});
+
 const createRepository = (overrides = {}) => ({
   findPortalCustomerByUserId: async () => ({ id: 'customer-1' }),
+  findPortalMembershipsByUserId: async () => [],
+  updatePortalMembershipContactPermission: async ({
+    membershipId,
+    contactPermission,
+  }) => ({
+    id: membershipId,
+    contactPermission,
+  }),
   findMembershipOptionsByLocationId: async () => ({
     locationId: 'location-1',
     locationName: 'Gymnasium Bintaro',
@@ -44,6 +70,83 @@ const createRepository = (overrides = {}) => ({
     request: { id: 'request-1', status: 'cancelled' },
   }),
   ...overrides,
+});
+
+test('customer membership response includes contact permission for active memberships', async () => {
+  const service = createCustomerPortalService({
+    repository: createRepository({
+      findPortalMembershipsByUserId: async () => [{
+        id: 'membership-1',
+        packageName: 'Paket 8 Sesi',
+        contactPermission: false,
+        status: 'active',
+        isCurrent: true,
+      }],
+    }),
+  });
+
+  const memberships = await service.getMemberships(customerUser.id);
+
+  assert.equal(memberships[0].contactPermission, false);
+});
+
+test('customer can change contact permission only for their active membership', async () => {
+  let received;
+  const service = createCustomerPortalService({
+    repository: createRepository({
+      updatePortalMembershipContactPermission: async (selection) => {
+        received = selection;
+        return {
+          id: selection.membershipId,
+          contactPermission: selection.contactPermission,
+        };
+      },
+    }),
+  });
+
+  const result = await service.updateMembershipContactPermission(
+    customerUser,
+    'membership-1',
+    true,
+  );
+
+  assert.deepEqual(received, {
+    userId: customerUser.id,
+    membershipId: 'membership-1',
+    contactPermission: true,
+  });
+  assert.deepEqual(result, {
+    id: 'membership-1',
+    contactPermission: true,
+  });
+});
+
+test('customers cannot update another customer or inactive membership contact permission', async () => {
+  const service = createCustomerPortalService({
+    repository: createRepository({
+      updatePortalMembershipContactPermission: async () => null,
+    }),
+  });
+
+  await assert.rejects(
+    service.updateMembershipContactPermission(
+      customerUser,
+      'membership-other',
+      false,
+    ),
+    (error) => error instanceof CustomerPortalError && error.statusCode === 404,
+  );
+});
+
+test('only customer-role users may update contact permission', async () => {
+  const service = createCustomerPortalService({
+    repository: createRepository(),
+  });
+
+  await assert.rejects(
+    service.updateMembershipContactPermission(spvUser, 'membership-1', true),
+    (error) => error instanceof CustomerPortalError && error.statusCode === 403,
+  );
 });
 
 test('customer membership catalog requires a linked customer account', async () => {

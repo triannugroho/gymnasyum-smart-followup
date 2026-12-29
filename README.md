@@ -16,9 +16,9 @@ WhatsApp secara langsung.
     follow-up, memverifikasi balasan member, serta mengelola jadwal dan
     absensi cabang.
   - **Customer:** melihat profil, membership, jadwal, attendance, dan reminder
-    miliknya, serta mengajukan paket aktif dari cabang yang dipilih. Pengajuan
-    masuk ke antrean SPV dan tidak mengaktifkan membership atau mencatat
-    pembayaran.
+    miliknya, mengatur izin kontak WhatsApp pada membership aktif, serta
+    mengajukan paket aktif dari cabang yang dipilih. Pengajuan masuk ke antrean
+    SPV dan tidak mengaktifkan membership atau mencatat pembayaran.
 - **Follow-up dan reminder:** mencatat proses tindak lanjut mulai dari belum
   dikirim, menunggu verifikasi balasan, hingga selesai.
 
@@ -89,6 +89,18 @@ Seed ini memerlukan konfirmasi eksplisit dan hanya menerima
 merupakan simulasi database, bukan bukti pengiriman pesan. Seed tidak
 menjalankan scheduler dan tidak mengirim pesan. Rincian dan pembatasan lainnya
 ada di [panduan instalasi dan operasi](docs/installation-and-operations.md).
+
+Untuk memperbarui hanya jadwal kelas mendatang bagi fixture Customer Portal
+yang sudah tersedia, gunakan `npm run seed:customer-portal-schedules:local`.
+Di PowerShell, konfirmasikan target lokal terlebih dahulu:
+
+```powershell
+$env:GYMNASIUM_PRIMARY_DATABASE_CONFIRM='gymnasyum_db'
+npm run seed:customer-portal-schedules:local
+```
+
+Perintah ini hanya menerima `localhost:5432/gymnasyum_db` dan tidak
+menjalankan keseluruhan seed demo.
 
 ## Validasi
 

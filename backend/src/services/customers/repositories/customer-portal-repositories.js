@@ -11,6 +11,26 @@ const activeMembershipConditions = `
     >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
 `;
 
+const eligibleMembershipScheduleConditions = `
+  membership.gym_location_id = schedule.gym_location_id
+  AND (
+    (
+      schedule.type = 'group_class'
+      AND (
+        membership.membership_class_id = schedule.class_id
+        OR (
+          membership.membership_class_id IS NULL
+          AND membership_package.usage_type = 'group_class'
+        )
+      )
+    )
+    OR (
+      schedule.type = 'personal_training'
+      AND membership_package.usage_type = 'personal_training'
+    )
+  )
+`;
+
 const eligibleScheduleConditions = `
   schedule.status = 'scheduled'
   AND schedule.deleted_at IS NULL
@@ -47,17 +67,7 @@ const eligibleScheduleConditions = `
       ON membership_package.id = membership.membership_package_id
     WHERE membership.customer_id = customer.id
       AND ${activeMembershipConditions}
-      AND membership.gym_location_id = schedule.gym_location_id
-      AND (
-        (
-          schedule.type = 'group_class'
-          AND membership.membership_class_id = schedule.class_id
-        )
-        OR (
-          schedule.type = 'personal_training'
-          AND membership_package.usage_type = 'personal_training'
-        )
-      )
+      AND ${eligibleMembershipScheduleConditions}
   )
 `;
 
@@ -445,6 +455,7 @@ const findPortalMembershipsByUserId = async (userId) => {
        location.name AS "locationName",
        membership.membership_start::text AS "membershipStart",
        membership.membership_end::text AS "membershipEnd",
+       membership.contact_permission AS "contactPermission",
        membership.status,
        (${activeMembershipConditions}) AS "isCurrent"
      FROM customers customer
@@ -462,6 +473,28 @@ const findPortalMembershipsByUserId = async (userId) => {
     [userId],
   );
   return result.rows;
+};
+
+const updatePortalMembershipContactPermission = async ({
+  userId,
+  membershipId,
+  contactPermission,
+}) => {
+  const result = await pool.query(
+    `UPDATE customer_memberships membership
+     SET contact_permission = $3,
+         updated_at = NOW()
+     FROM customers customer
+     WHERE membership.id = $1
+       AND customer.id = membership.customer_id
+       AND customer.user_id = $2
+       AND customer.status = 'active'
+       AND ${activeMembershipConditions}
+     RETURNING membership.id,
+       membership.contact_permission AS "contactPermission"`,
+    [membershipId, userId, contactPermission],
+  );
+  return result.rows[0] || null;
 };
 
 const findPortalDashboardByUserId = async (userId) => {
@@ -501,17 +534,7 @@ const findPortalDashboardByUserId = async (userId) => {
                ON membership_package.id = membership.membership_package_id
              WHERE membership.customer_id = customer.id
                AND ${activeMembershipConditions}
-               AND membership.gym_location_id = schedule.gym_location_id
-               AND (
-                 (
-                   schedule.type = 'group_class'
-                   AND membership.membership_class_id = schedule.class_id
-                 )
-                 OR (
-                   schedule.type = 'personal_training'
-                   AND membership_package.usage_type = 'personal_training'
-                 )
-               )
+               AND ${eligibleMembershipScheduleConditions}
            )
        ) AS "totalVisits",
        (
@@ -529,17 +552,7 @@ const findPortalDashboardByUserId = async (userId) => {
                ON membership_package.id = membership.membership_package_id
              WHERE membership.customer_id = customer.id
                AND ${activeMembershipConditions}
-               AND membership.gym_location_id = schedule.gym_location_id
-               AND (
-                 (
-                   schedule.type = 'group_class'
-                   AND membership.membership_class_id = schedule.class_id
-                 )
-                 OR (
-                   schedule.type = 'personal_training'
-                   AND membership_package.usage_type = 'personal_training'
-                 )
-               )
+               AND ${eligibleMembershipScheduleConditions}
            )
        ) AS "lastVisitAt",
        (
@@ -673,6 +686,7 @@ const CustomerPortalRepositories = {
   claimPortalLinkCode,
   findPortalCustomerByUserId,
   findMembershipOptionsByLocationId,
+  updatePortalMembershipContactPermission,
   createMembershipRequest,
   findPendingMembershipRequestsByLocationId,
   processMembershipRequest,

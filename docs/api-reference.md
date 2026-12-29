@@ -47,7 +47,8 @@ for draft, approval, and manual-delivery operations.
 | Method | Path | Access / purpose |
 |---|---|---|
 | POST | `/customers/:id/portal-link-code` | SPV in assigned location issues Customer link code |
-| GET | `/customers/me`, `/customers/me/dashboard`, `/customers/me/memberships`, `/customers/me/schedules`, `/customers/me/attendance`, `/customers/me/reminders` | Authenticated Customer self data |
+| GET | `/customers/me`, `/customers/me/dashboard`, `/customers/me/memberships`, `/customers/me/schedules`, `/customers/me/attendance`, `/customers/me/reminders` | Authenticated Customer self data; schedules require an active same-location membership and schedule enrollment |
+| PATCH | `/customers/me/memberships/:id/contact-permission` | Customer updates WhatsApp contact permission only for their own current active membership |
 | GET | `/customers`, `/customers/:id` | SPV in assigned location; operational member profile includes membership dates/quota, attendance-derived remaining sessions, assigned PIC/trainer, and latest internal progress note |
 | POST | `/customers` | SPV in assigned location; create |
 | PUT | `/customers/:id` | SPV in assigned location; update |
@@ -100,6 +101,13 @@ date range at the assigned branch. Existing memberships with no configured
 quota are shown as not configured rather than inferred from a package name.
 WhatsApp quick chat is a browser link only and is shown only when the member
 has granted contact permission.
+
+Customer Portal membership responses include the membership-specific contact
+permission state. The update endpoint accepts a JSON boolean
+`contact_permission`; ownership and active membership dates are checked by the
+database query. The existing runtime ACL grants `gymnasium_app` column-scoped
+SELECT/UPDATE on `contact_permission` (and UPDATE on `updated_at`), not
+table-wide UPDATE. `gymnasium_owner` remains the membership table owner.
 
 Follow-up progress values are `needs_contact`, `contacted`, `reschedule`, and
 `renew_membership`. These are internal notes recorded in `followup_events`

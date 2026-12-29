@@ -48,6 +48,16 @@ const getPortalMemberships = handle(
   'memberships',
 );
 
+const updatePortalMembershipContactPermission = handle(
+  (req) => CustomerPortalService.updateMembershipContactPermission(
+    req.user,
+    req.validated.id,
+    req.validated.contact_permission,
+  ),
+  'Izin kontak WhatsApp berhasil diperbarui.',
+  'membership',
+);
+
 const getPortalDashboard = handle(
   (req) => CustomerPortalService.getDashboard(req.user.id),
   'Customer dashboard retrieved successfully.',
@@ -134,6 +144,7 @@ export {
   claimPortalLinkCode,
   getPortalProfile,
   getPortalMemberships,
+  updatePortalMembershipContactPermission,
   getPortalDashboard,
   getPortalMembershipOptions,
   createPortalMembershipRequest,
