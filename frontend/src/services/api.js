@@ -454,7 +454,14 @@ const getAuthenticatedBlob = async (endpoint, retry = true) => {
     );
   }
 
-  if (response.status === 404) return null;
+  if (
+    response.status === 204
+    || response.status === 404
+    || response.headers.get('Content-Length') === '0'
+  ) {
+    await response.arrayBuffer();
+    return null;
+  }
   if (!response.ok) {
     const result = await response.json();
     const error = new Error(result.message || 'Foto profil gagal dimuat.');

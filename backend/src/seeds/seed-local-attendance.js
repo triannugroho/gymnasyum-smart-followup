@@ -5,6 +5,7 @@ import pg from 'pg';
 import '../config/environment.js';
 import { resolveDatabaseProvisioningConfig } from '../config/database-provisioning-config.js';
 import createAttendanceRequestHash from '../services/attendances/services/attendance-request-hash.js';
+import createAttendanceStatusRequestHash from '../services/attendances/services/attendance-status-request-hash.js';
 import { setLocalProvenanceContext } from '../utils/provenance-context.js';
 
 const expectedDatabase = 'gymnasyum_db';
@@ -12,7 +13,9 @@ const expectedHost = 'localhost';
 const expectedPort = 5432;
 const confirmationFlag = '--confirm-local-gymnasyum-db';
 const sourceReference = 'local-integration-fixtures';
-const visitsPerBranch = 8;
+const membersPerBranch = 8;
+const attendanceHistoryDays = 14;
+const minimumHistoryVisits = membersPerBranch * attendanceHistoryDays;
 const locations = [
   { name: 'Gymnasium Bintaro' },
   { name: 'Gymnasium Kemang' },
@@ -163,12 +166,12 @@ const getActiveMembers = async (client, locationId) => {
        membership.id DESC`,
     [locationId],
   );
-  if (result.rowCount < visitsPerBranch) {
+  if (result.rowCount < membersPerBranch) {
     throw new Error(
-      `Only ${result.rowCount} active, schedule-compatible members are available in branch ${locationId}.`,
+      `Only ${result.rowCount} active, schedule-compatible members are available in branch ${locationId}; ${membersPerBranch} are required.`,
     );
   }
-  const selectedMembers = result.rows.slice(0, visitsPerBranch);
+  const selectedMembers = result.rows.slice(0, membersPerBranch);
   const demoMember = result.rows.find(
     (member) => member.account_name?.toLowerCase().includes('local demo customer')
       || member.customer_name?.toLowerCase().includes('local demo customer'),
@@ -180,6 +183,20 @@ const getActiveMembers = async (client, locationId) => {
     selectedMembers.push(demoMember);
   }
   return selectedMembers;
+};
+
+const getStatusActor = async (client, locationId) => {
+  const result = await client.query(
+    `SELECT id
+     FROM users
+     WHERE gym_location_id = $1
+       AND role = 'spv'
+       AND is_active = TRUE
+     ORDER BY id
+     LIMIT 1`,
+    [locationId],
+  );
+  return result.rows[0] || null;
 };
 
 const getAvailableTrainer = async (client, locationId) => {
@@ -319,6 +336,7 @@ const ensureSchedule = async ({
      WHERE schedule.gym_location_id = $1
        AND schedule.description = 'Local integration attendance history'
        AND schedule.title = $2
+       AND ($4::text <> 'personal_training' OR schedule.customer_id = $5)
        AND schedule.starts_at = (
          (
            (NOW() AT TIME ZONE 'Asia/Jakarta')::date - $3::int
@@ -327,7 +345,7 @@ const ensureSchedule = async ({
          ) AT TIME ZONE 'Asia/Jakarta'
        )
      LIMIT 1`,
-    [locationId, title, visitNumber],
+    [locationId, title, visitNumber, type, member.customer_id],
   );
 
   let schedule = existing.rows[0];
@@ -343,9 +361,16 @@ const ensureSchedule = async ({
        WHERE schedule.gym_location_id = $1
          AND schedule.description = 'Local integration attendance history'
          AND schedule.deleted_at IS NULL
+         AND schedule.starts_at = (
+           (
+             (NOW() AT TIME ZONE 'Asia/Jakarta')::date - $3::int
+             + TIME '08:00'
+             + (($3::int - 1) % 8) * INTERVAL '1 hour'
+           ) AT TIME ZONE 'Asia/Jakarta'
+         )
        ORDER BY COALESCE(attendance.checked_in_at, attendance.created_at) DESC
        LIMIT 1`,
-      [locationId, member.customer_id],
+      [locationId, member.customer_id, visitNumber],
     );
     schedule = linkedHistory.rows[0];
   }
@@ -534,33 +559,76 @@ const recordVisit = async ({
   locationId,
   scheduleId,
   customerId,
+  status,
+  statusActor,
 }) => {
   const alreadyRecorded = await client.query(
-    `SELECT 1 FROM attendances
+    `SELECT id, status FROM attendances
      WHERE schedule_id = $1 AND customer_id = $2`,
     [scheduleId, customerId],
   );
-  if (alreadyRecorded.rowCount) return false;
+  let attendanceId = alreadyRecorded.rows[0]?.id;
+  const inserted = !attendanceId;
 
-  const operationId = randomUUID();
-  const requestHash = createAttendanceRequestHash({
-    scheduleId,
-    customerId,
-    actorId,
-    locationId,
-  });
-  await client.query(
-    `SELECT attendance_id
-     FROM public.record_attendance_checkin($1, $2, $3, $4, $5, $6)`,
-    [operationId, requestHash, scheduleId, customerId, actorId, locationId],
-  );
-  return true;
+  if (inserted) {
+    const operationId = randomUUID();
+    const requestHash = createAttendanceRequestHash({
+      scheduleId,
+      customerId,
+      actorId,
+      locationId,
+    });
+    const result = await client.query(
+      `SELECT attendance_id
+       FROM public.record_attendance_checkin($1, $2, $3, $4, $5, $6)`,
+      [operationId, requestHash, scheduleId, customerId, actorId, locationId],
+    );
+    attendanceId = result.rows[0].attendance_id;
+  }
+
+  if (
+    status === 'late'
+    && statusActor
+    && alreadyRecorded.rows[0]?.status !== 'late'
+  ) {
+    const eventType = 'attendance.status_changed';
+    const operationId = randomUUID();
+    const requestHash = createAttendanceStatusRequestHash({
+      attendanceId,
+      eventType,
+      newStatus: status,
+      actorId: statusActor.id,
+      locationId,
+    });
+    await client.query(
+      `SELECT attendance_id
+       FROM public.record_attendance_status_operation(
+         $1, $2, $3, $4, $5, NULL, NULL, $6, $7
+       )`,
+      [
+        operationId,
+        requestHash,
+        attendanceId,
+        eventType,
+        status,
+        statusActor.id,
+        locationId,
+      ],
+    );
+  }
+  return inserted;
 };
 
 const verifySeed = async (client, branchIds) => {
   const result = await client.query(
     `SELECT location.name,
        COUNT(DISTINCT attendance.id)::int AS visits,
+       COUNT(DISTINCT attendance.id)
+         FILTER (WHERE attendance.status = 'present')::int AS present,
+       COUNT(DISTINCT attendance.id)
+         FILTER (WHERE attendance.status = 'late')::int AS late,
+       COUNT(DISTINCT attendance.id)
+         FILTER (WHERE attendance.status = 'absent')::int AS absent,
        COUNT(DISTINCT attendance.customer_id)::int AS members,
        COUNT(DISTINCT attendance.recorded_by)::int AS recorders,
        COUNT(DISTINCT event.event_id)::int AS trusted_events
@@ -568,12 +636,12 @@ const verifySeed = async (client, branchIds) => {
      JOIN schedules schedule
        ON schedule.gym_location_id = location.id
        AND schedule.deleted_at IS NULL
+       AND schedule.description = 'Local integration attendance history'
        AND schedule.starts_at <= NOW()
        AND schedule.starts_at
-         >= NOW() - INTERVAL '8 days'
+         >= NOW() - INTERVAL '15 days'
      JOIN attendances attendance
        ON attendance.schedule_id = schedule.id
-       AND attendance.status IN ('present', 'late')
      JOIN customer_memberships membership
        ON membership.customer_id = attendance.customer_id
        AND membership.gym_location_id = location.id
@@ -635,8 +703,16 @@ const verifySeed = async (client, branchIds) => {
 
   for (const location of locations) {
     const branch = result.rows.find((row) => row.name === location.name);
-    if (!branch || branch.visits < visitsPerBranch || branch.trusted_events < visitsPerBranch) {
-      throw new Error(`Attendance fixture verification failed for ${location.name}.`);
+    if (
+      !branch
+      || branch.visits < minimumHistoryVisits
+      || branch.present + branch.late <= branch.absent
+      || branch.trusted_events < minimumHistoryVisits
+    ) {
+      throw new Error(
+        `Attendance fixture verification failed for ${location.name}: `
+        + JSON.stringify(branch || { missing: true }),
+      );
     }
   }
   return Object.fromEntries(
@@ -644,6 +720,9 @@ const verifySeed = async (client, branchIds) => {
       row.name,
       {
         visits: row.visits,
+        present: row.present,
+        late: row.late,
+        absent: row.absent,
         members: row.members,
         activeRecorders: row.recorders,
         trustedEvents: row.trusted_events,
@@ -810,29 +889,34 @@ const run = async () => {
     for (const location of locations) {
       const locationId = branchIdByName[location.name];
       const members = await getActiveMembers(client, locationId);
+      const statusActor = await getStatusActor(client, locationId);
       const trainer = await getAvailableTrainer(client, locationId);
       const defaultClass = await getAvailableClass(client, locationId);
       let inserted = 0;
 
-      for (const [index, member] of members.entries()) {
-        const visitNumber = index + 1;
-        const schedule = await ensureSchedule({
-          client,
-          locationId,
-          actorId: actor.id,
-          member,
-          defaultClass,
-          visitNumber,
-          trainer,
-        });
-        if (await recordVisit({
-          client,
-          actorId: actor.id,
-          locationId,
-          scheduleId: schedule.id,
-          customerId: member.customer_id,
-        })) {
-          inserted += 1;
+      for (const member of members) {
+        for (let visitNumber = 1; visitNumber <= attendanceHistoryDays; visitNumber += 1) {
+          const schedule = await ensureSchedule({
+            client,
+            locationId,
+            actorId: actor.id,
+            member,
+            defaultClass,
+            visitNumber,
+            trainer,
+          });
+          const status = statusActor && visitNumber % 5 === 0 ? 'late' : 'present';
+          if (await recordVisit({
+            client,
+            actorId: actor.id,
+            locationId,
+            scheduleId: schedule.id,
+            customerId: member.customer_id,
+            status,
+            statusActor,
+          })) {
+            inserted += 1;
+          }
         }
       }
       await ensureUpcomingSchedules({

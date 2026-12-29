@@ -36,6 +36,7 @@ Gunakan panduan ini sebagai peta awal proyek. Baca hanya file yang relevan denga
 ## Database dan keamanan
 
 - Ownership objek database harus tetap pada `gymnasium_owner`. Role runtime `gymnasium_app` hanya mendapat hak minimum yang diperlukan (least privilege).
+- Seluruh inspeksi database lokal wajib menggunakan server MCP PostgreSQL dari `.vscode/mcp.json`; jangan gunakan Neon atau koneksi/CLI database langsung untuk inspeksi.
 - Saat mengubah migrasi, pertahankan pola ownership dan ACL yang sudah ada; jangan memberi hak luas hanya untuk melewati error.
 - Seed lokal harus idempoten, menjaga integritas relasi, dan menargetkan database lokal yang dikonfirmasi. Jangan menjalankan seed lokal pada production.
 - Jangan menghapus atau mengubah data operasional/audit maupun membuat perubahan skema destruktif tanpa permintaan eksplisit.

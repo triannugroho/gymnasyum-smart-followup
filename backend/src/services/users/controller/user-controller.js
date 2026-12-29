@@ -276,7 +276,7 @@ const getOwnProfilePhoto = async (req, res, next) => {
     const photo = await UserRepositories.getOwnProfilePhoto(req.user.id);
     if (!photo) return response.error(res, 'User not found', 404);
     if (!photo.profile_photo) {
-      return response.error(res, 'Profile photo not found', 404);
+      return res.status(204).end();
     }
 
     res.set({
@@ -299,7 +299,7 @@ const getUserProfilePhoto = async (req, res, next) => {
     );
     if (!photo) return response.error(res, 'User not found', 404);
     if (!photo.profile_photo) {
-      return response.error(res, 'Profile photo not found', 404);
+      return res.status(204).end();
     }
 
     res.set({
