@@ -129,3 +129,15 @@ text, contact decisions, or location scope.
 No production model metrics are reported in this repository because approved
 training/test labels and model predictions are not present. Synthetic
 evaluation numbers must not be reported as measured Gymnasyum performance.
+
+The synthetic `priority-proxy-v1` target mirrors deterministic rules using
+membership expiry, last-visit recency, 30-day visit count, and reminder
+no-response. Its observation window and label horizon are each 30 days. The
+demonstration creates 120 examples (60 train, 30 validation, 30 test) with
+disjoint subjects and chronological splits, then fits a deterministic Gini
+decision tree. These choices exercise the pipeline only; the rule labels are
+not approved outcomes.
+
+The shadow feature extractor remains location- and consent-scoped: it requires
+an active customer and membership, contact permission, an assigned location,
+and bounded historical data. No shadow inference bypasses those checks.

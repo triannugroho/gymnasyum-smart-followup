@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-export const priorityClasses = ['low', 'medium', 'high'];
+const priorityClasses = ['low', 'medium', 'high'];
 export const featureNames = [
   'observation_window_days',
   'membership_days_remaining',

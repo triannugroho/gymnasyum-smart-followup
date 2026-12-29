@@ -25,8 +25,9 @@ const officialGymLocations = [
 const demoVenueNames = [
   'Demo Studio Bintaro',
   'Demo Studio Kemang',
-  'Demo Studio Galaxy',
+  'Gymnasyum Galaxy',
 ];
+const legacyGalaxyVenueName = 'Demo Studio Galaxy';
 
 const legacyDemoMembers = [
   { name: 'Nanda Putri', phone: '081273846195', lastVisitDays: null, recentVisits: 0, endDays: 90, pendingReminders: 2 },
@@ -203,6 +204,57 @@ const selectExistingDemoUsers = async (client, gymLocations) => {
 };
 
 const ensureScheduleMasters = async (client) => {
+  const legacyGalaxyVenue = await client.query(
+    `SELECT id
+     FROM schedule_locations
+     WHERE name = $1 AND archived_at IS NULL
+     ORDER BY id
+     LIMIT 1
+     FOR UPDATE`,
+    [legacyGalaxyVenueName],
+  );
+
+  if (legacyGalaxyVenue.rowCount) {
+    const galaxyVenue = await client.query(
+      `SELECT id
+       FROM schedule_locations
+       WHERE name = $1 AND archived_at IS NULL
+       ORDER BY id
+       LIMIT 1
+       FOR UPDATE`,
+      ['Gymnasyum Galaxy'],
+    );
+    const legacyVenueId = legacyGalaxyVenue.rows[0].id;
+
+    if (galaxyVenue.rowCount) {
+      await client.query(
+        `UPDATE schedules
+         SET location_id = $1, location = $2, updated_at = NOW()
+         WHERE location_id = $3`,
+        [galaxyVenue.rows[0].id, 'Gymnasyum Galaxy', legacyVenueId],
+      );
+      await client.query(
+        `UPDATE schedule_locations
+         SET archived_at = COALESCE(archived_at, NOW()), updated_at = NOW()
+         WHERE id = $1`,
+        [legacyVenueId],
+      );
+    } else {
+      await client.query(
+        `UPDATE schedule_locations
+         SET name = $1, updated_at = NOW()
+         WHERE id = $2`,
+        ['Gymnasyum Galaxy', legacyVenueId],
+      );
+      await client.query(
+        `UPDATE schedules
+         SET location = $1, updated_at = NOW()
+         WHERE location_id = $2 AND location = $3`,
+        ['Gymnasyum Galaxy', legacyVenueId, legacyGalaxyVenueName],
+      );
+    }
+  }
+
   for (const name of demoVenueNames) {
     await client.query(
       `INSERT INTO schedule_locations (name)

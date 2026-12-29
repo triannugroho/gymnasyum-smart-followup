@@ -65,7 +65,7 @@ const makeSyntheticObservation = (index, splitIndex) => {
   return { features, operationalContext };
 };
 
-export const buildSyntheticPriorityDataset = () => {
+const buildSyntheticPriorityDataset = () => {
   const rows = [];
   const splitDefinitions = [
     { name: 'train', count: 60, start: Date.UTC(2025, 0, 1) },

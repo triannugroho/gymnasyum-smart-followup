@@ -28,6 +28,37 @@ WhatsApp secara langsung.
 - **Backend:** Node.js, Express
 - **Database:** PostgreSQL
 
+## Struktur repository
+
+- `frontend/src/`: aplikasi React, halaman portal, komponen, layanan API, dan
+  terjemahan.
+- `backend/src/routes/`: mount route API; implementasi domain ada di
+  `backend/src/services/<domain>/` (route, controller, repository, validator).
+- `backend/src/seeds/`: fixture dan seed data.
+- `backend/migrations/`: migrasi PostgreSQL.
+- `backend/scripts/`: provisioning, utilitas operasional, dan pipeline riset.
+- `docs/`: panduan instalasi, operasi, arsitektur, dan referensi API.
+
+## Endpoint utama per peran
+
+Semua endpoint menggunakan prefix `/api`. Endpoint terproteksi memerlukan
+access token Bearer; route SPV dibatasi ke cabang yang ditugaskan.
+
+- **Admin:** `/users`, `/users/customer-accounts`, `/gym-locations`,
+  `/gym-locations/:id/master-data`, `/schedule-masters`, dan
+  `/reports/admin-dashboard`.
+- **SPV:** `/customers`, `/followups`, `/schedules`, `/attendances`,
+  `/reminders`, dan `/reports`.
+- **Customer:** `/auth/customer/login`, `/auth/register`,
+  `/customers/me/dashboard`, `/customers/me/memberships`,
+  `/customers/me/membership-options`, `/customers/me/membership-requests`,
+  `/customers/me/schedules`, dan `/users/me`.
+- **Semua peran:** `/auth/me`, `/auth/refresh`, `/auth/logout`,
+  `/users/me/password`, serta pengelolaan foto profil sendiri.
+
+Daftar method, akses, dan semantik endpoint tersedia di
+[referensi API](docs/api-reference.md).
+
 ## Menjalankan secara lokal
 
 ### Prasyarat
@@ -89,6 +120,11 @@ Seed ini memerlukan konfirmasi eksplisit dan hanya menerima
 merupakan simulasi database, bukan bukti pengiriman pesan. Seed tidak
 menjalankan scheduler dan tidak mengirim pesan. Rincian dan pembatasan lainnya
 ada di [panduan instalasi dan operasi](docs/installation-and-operations.md).
+
+Untuk membuat atau memperbarui akun login demo lokal, termasuk mengosongkan
+foto dan detail profil Customer demo, jalankan `npm run demo:local:provision`
+dari direktori `backend`. Perintah ini hanya menerima database lokal yang
+dikonfigurasi sebagai `localhost:5432/gymnasyum_db`.
 
 Untuk memperbarui hanya jadwal kelas mendatang bagi fixture Customer Portal
 yang sudah tersedia, gunakan `npm run seed:customer-portal-schedules:local`.

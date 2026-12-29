@@ -39,7 +39,7 @@ for draft, approval, and manual-delivery operations.
 | GET / PUT / DELETE | `/users/:id` | Admin user administration; GET also assigned-location SPV |
 | GET / POST / DELETE | `/users/me/photo` | Authenticated own photo |
 | GET | `/users/:id/photo` | Admin |
-| PUT | `/users/me` | Authenticated own profile; Customer may update WhatsApp, while location remains Admin-managed |
+| PUT | `/users/me` | Authenticated own profile; WhatsApp remains required, while `gender`, `address`, `emergency_contact_name`, and `emergency_contact_phone` are optional; location remains Admin-managed |
 | PATCH | `/users/me/password` | Authenticated own password |
 
 ## Customers, locations, schedules, attendance
@@ -69,7 +69,7 @@ for draft, approval, and manual-delivery operations.
 |---|---|---|
 | GET | `/reminders`, `/reminders/notifications`, `/reminders/:id/history`, `/reminders/draft-status` | SPV assigned location; draft status reports provider availability and whether local fallback is available |
 | PATCH | `/reminders/notifications/:id/read`, `/reminders/:id/review` | SPV assigned location; review is separate from delivery |
-| POST | `/reminders/:id/generate-draft` | Creates and saves a contextual draft when contact permission, customer/membership eligibility, reminder state, and location checks pass. Uses a local template when provider configuration is absent; otherwise the optional Anthropic adapter is used. |
+| POST | `/reminders/:id/generate-draft` | Creates and saves a contextual draft when contact permission, customer/membership eligibility, reminder state, and location checks pass. Uses a local template when provider configuration is absent; otherwise the optional Gemini provider is used. |
 | POST | `/reminders/:id/send` | Records SPV manual-delivery confirmation only; never sends a message. Requires approval, a message, due time, active consent, and location authorization. |
 | POST | `/reminders/:id/responded`, `/reminders/:id/no-response` | Records the outcome after manual confirmation; does not represent provider receipt |
 | GET | `/followups`, `/followups/dashboard`, `/followups/recommendations`, `/followups/sent-messages`, `/followups/draft-status`, `/followups/:customerId/history` | SPV assigned location |

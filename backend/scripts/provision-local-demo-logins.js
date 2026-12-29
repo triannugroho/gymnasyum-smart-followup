@@ -145,7 +145,11 @@ const ensureCustomer = async ({ account, passwordHash }) => {
 
   await pool.query(
     `UPDATE users
-     SET password_hash = $1, is_active = TRUE, updated_at = clock_timestamp()
+     SET password_hash = $1, is_active = TRUE,
+       gender = NULL, address = NULL,
+       emergency_contact_name = NULL, emergency_contact_phone = NULL,
+       profile_photo = NULL, profile_photo_mime_type = NULL,
+       updated_at = clock_timestamp()
      WHERE id = $2`,
     [passwordHash, customerId],
   );

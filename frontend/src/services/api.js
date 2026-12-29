@@ -9,13 +9,13 @@ let accessTokenInMemory = null;
 let tokenRevision = 0;
 let activeLocationId = null;
 
-export const getAccessToken = () => accessTokenInMemory;
+const getAccessToken = () => accessTokenInMemory;
 
 export const setActiveLocationId = (locationId) => {
   activeLocationId = locationId || null;
 };
 
-export const saveTokens = ({ accessToken }) => {
+const saveTokens = ({ accessToken }) => {
   accessTokenInMemory = accessToken;
   tokenRevision += 1;
 };
@@ -143,7 +143,7 @@ const retryAfterUnauthorized = async (request, tokenSnapshot) => {
   }
 };
 
-export const apiRequest = async (endpoint, options = {}, retry = true) => {
+const apiRequest = async (endpoint, options = {}, retry = true) => {
   const headers = { ...options.headers };
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
 

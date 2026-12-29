@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
-export const PRIORITY_CLASSES = ['low', 'medium', 'high'];
+const PRIORITY_CLASSES = ['low', 'medium', 'high'];
 
 const requiredFields = [
   'schema_version',
@@ -134,7 +134,7 @@ const chooseMajorityLabel = (rows) => {
   ), PRIORITY_CLASSES[0]);
 };
 
-export const calculateMetrics = (rows, predictionFor) => {
+const calculateMetrics = (rows, predictionFor) => {
   const confusion = Object.fromEntries(PRIORITY_CLASSES.map((actual) => [
     actual,
     Object.fromEntries(PRIORITY_CLASSES.map((predicted) => [predicted, 0])),

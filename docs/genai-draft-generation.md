@@ -36,4 +36,9 @@ permitted, must be sent outside the application using an approved manual
 channel. The SPV may then record that it was sent; the record is not provider
 delivery evidence.
 
+Draft generation, saving, approval, and manual-send confirmation recheck
+customer activity, active membership, contact permission, reminder or
+recommendation state, and assigned-location scope. Follow-up history is
+restricted to the assigned SPV and active location.
+
 Tests use mocked Gemini responses and never call the external service.
