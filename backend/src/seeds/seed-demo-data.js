@@ -77,6 +77,16 @@ const getDemoMemberEmail = (member) => {
 const legacyDemoMemberEmails = legacyDemoMembers.map(getDemoMemberEmail);
 const demoMembers = demoMemberFixtures;
 const demoMemberEmails = demoMembers.map(({ email }) => email.toLowerCase());
+const demoFollowupSubjects = [
+  'Follow-up perpanjangan paket membership',
+  'Konfirmasi jadwal sesi perdana',
+  'Penawaran upgrade ke paket 12 sesi',
+  'Cek progres latihan member',
+  'Pengingat kunjungan gym pekan ini',
+  'Konfirmasi kelanjutan program latihan',
+  'Penawaran sesi personal training',
+  'Follow-up masa aktif membership',
+];
 
 const historicalScheduleOffsets = [
   90, 75, 60, 45, 30, 27, 24, 21, 18, 15, 12, 9, 6, 3, 1,
@@ -557,7 +567,8 @@ const ensureFollowup = async (client, {
   adminId,
   gymLocationId,
 }) => {
-  const subject = `[DEMO-SEED] Follow-up ${String(memberIndex + 1).padStart(2, '0')}`;
+  const subject = demoFollowupSubjects[memberIndex % demoFollowupSubjects.length];
+  const legacySubject = `[DEMO-SEED] Follow-up ${String(memberIndex + 1).padStart(2, '0')}`;
   const followupStatus = status === 'sent' ? 'no_response' : status;
   if (!['pending', 'no_response', 'completed'].includes(followupStatus)) {
     throw new Error(`Unsupported demo follow-up state: ${status}.`);
@@ -565,20 +576,21 @@ const ensureFollowup = async (client, {
   const existing = await client.query(
     `SELECT id
      FROM followups
-     WHERE customer_id = $1 AND subject = $2 AND created_by = $3
+     WHERE customer_id = $1 AND subject = ANY($2::text[]) AND created_by = $3
      LIMIT 1
      FOR UPDATE`,
-    [customerId, subject, adminId],
+    [customerId, [subject, legacySubject], adminId],
   );
   if (existing.rowCount) {
     await client.query(
       `UPDATE followups
-       SET status = $1::text,
-           completed_at = CASE WHEN $1::text = 'completed' THEN COALESCE(completed_at, NOW()) ELSE NULL END,
-           assigned_to = $2, gym_location_id = $3,
+       SET subject = $1,
+           status = $2::text,
+           completed_at = CASE WHEN $2::text = 'completed' THEN COALESCE(completed_at, NOW()) ELSE NULL END,
+           assigned_to = $3, gym_location_id = $4,
            updated_at = NOW()
-       WHERE id = $4`,
-      [followupStatus, staffId, gymLocationId, existing.rows[0].id],
+       WHERE id = $5`,
+      [subject, followupStatus, staffId, gymLocationId, existing.rows[0].id],
     );
   } else {
     const insertResult = await client.query(
@@ -1372,7 +1384,7 @@ const seedDemoData = async () => {
          SELECT id, customer_id, gym_location_id, assigned_to
          FROM followups
          WHERE customer_id IN (SELECT id FROM demo_customers)
-           AND subject LIKE '[DEMO-SEED]%'
+           AND subject = ANY($3::text[])
        ), demo_reminders AS (
          SELECT id, customer_id, gym_location_id, schedule_id, status
          FROM reminders
@@ -1490,8 +1502,13 @@ const seedDemoData = async () => {
            AS simulated_followup_events,
          (SELECT COUNT(*)::int
           FROM customers
-          WHERE email = ANY($3::text[])) AS retained_legacy_demo_customers`,
-      [demoScheduleIds, demoMemberEmails, legacyDemoMemberEmails],
+          WHERE email = ANY($4::text[])) AS retained_legacy_demo_customers`,
+      [
+        demoScheduleIds,
+        demoMemberEmails,
+        demoFollowupSubjects,
+        legacyDemoMemberEmails,
+      ],
     );
     const invalidFixtureCounts = Object.entries(verification.rows[0])
       .filter(([key]) => (
@@ -1571,7 +1588,7 @@ const seedDemoData = async () => {
            FROM followups followup
            JOIN customers customer ON customer.id = followup.customer_id
            WHERE followup.gym_location_id = location.id
-             AND followup.subject LIKE '[DEMO-SEED]%'
+             AND followup.subject = ANY($3::text[])
              AND customer.email = ANY($2::text[])
          ) AS followups,
          (
@@ -1580,7 +1597,7 @@ const seedDemoData = async () => {
            JOIN customers customer ON customer.id = followup.customer_id
            WHERE followup.gym_location_id = location.id
              AND followup.status = 'no_response'
-             AND followup.subject LIKE '[DEMO-SEED]%'
+             AND followup.subject = ANY($3::text[])
              AND customer.email = ANY($2::text[])
          ) AS waiting_reply,
          (
@@ -1589,13 +1606,17 @@ const seedDemoData = async () => {
            JOIN customers customer ON customer.id = followup.customer_id
            WHERE followup.gym_location_id = location.id
              AND followup.status = 'completed'
-             AND followup.subject LIKE '[DEMO-SEED]%'
+             AND followup.subject = ANY($3::text[])
              AND customer.email = ANY($2::text[])
          ) AS completed_followups
        FROM gym_locations location
        WHERE location.name = ANY($1::text[])
        ORDER BY location.name`,
-      [officialGymLocations.map(({ name }) => name), demoMemberEmails],
+      [
+        officialGymLocations.map(({ name }) => name),
+        demoMemberEmails,
+        demoFollowupSubjects,
+      ],
     );
     const effects = await client.query(
       `SELECT COUNT(*)::bigint AS processed_count,
