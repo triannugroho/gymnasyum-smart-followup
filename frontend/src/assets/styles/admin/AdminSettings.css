@@ -680,16 +680,6 @@
   border-radius: var(--gym-radius-md);
 }
 
-.pending-location-groups {
-  display: grid;
-  gap: 10px;
-  margin-top: 16px;
-}
-
-.pending-location-item--group {
-  grid-template-columns: minmax(180px, 0.8fr) minmax(0, 1.4fr);
-}
-
 .pending-location-item > div:first-child {
   min-width: 0;
 }
@@ -736,18 +726,12 @@
   min-height: 42px;
 }
 
-.pending-location-item__warning {
-  color: var(--status-warning-text);
-  font-size: var(--gym-font-caption);
-}
-
 @media (max-width: 900px) {
   .location-master-availability {
     grid-template-columns: 1fr;
   }
 
-  .pending-location-item,
-  .pending-location-item--group {
+  .pending-location-item {
     grid-template-columns: minmax(0, 1fr);
   }
 }

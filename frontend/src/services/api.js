@@ -383,12 +383,6 @@ export const restoreScheduleMaster = (resource, id) =>
 export const getPendingLocationMappings = () =>
   apiRequest('/gym-locations/pending-mappings');
 
-export const mapMembershipGroupToLocation = (mapping) =>
-  apiRequest('/gym-locations/memberships/bulk-mapping', {
-    method: 'POST',
-    body: JSON.stringify(mapping),
-  });
-
 export const mapScheduleToLocation = (locationId, scheduleId) =>
   apiRequest(
     `/gym-locations/${encodeURIComponent(locationId)}/schedules/${encodeURIComponent(scheduleId)}/mapping`,

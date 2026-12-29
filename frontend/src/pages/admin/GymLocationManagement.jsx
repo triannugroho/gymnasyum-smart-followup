@@ -14,7 +14,6 @@ import {
   getGymLocations,
   getLocationMasterData,
   getPendingLocationMappings,
-  mapMembershipGroupToLocation,
   mapScheduleToLocation,
   restoreScheduleMaster,
   updateGymLocation,
@@ -59,17 +58,8 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
     classes: '',
     trainers: '',
   });
-  const [pendingMappings, setPendingMappings] = useState({
-    schedules: [],
-    memberships: {
-      totalPending: 0,
-      needsLocationMapping: 0,
-      needsPackageMapping: 0,
-    },
-    membershipGroups: [],
-    availablePackages: [],
-  });
-  const [mappingSelections, setMappingSelections] = useState({});
+  const [pendingSchedules, setPendingSchedules] = useState([]);
+  const [scheduleMappingSelections, setScheduleMappingSelections] = useState({});
   const masterDataKey = `${activeLocationId}:${showArchivedItems}`;
   const [loadedMasterDataKey, setLoadedMasterDataKey] = useState(null);
   const isLoading = loadedMasterDataKey !== masterDataKey;
@@ -98,9 +88,9 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
     ? activeLocationId
     : activeLocations[0]?.id || '';
 
-  const refreshPendingMappings = useCallback(async () => {
+  const refreshPendingSchedules = useCallback(async () => {
     const result = await getPendingLocationMappings();
-    setPendingMappings(result.pendingMappings);
+    setPendingSchedules(result.pendingMappings.schedules);
   }, []);
 
   const refreshLocations = useCallback(async () => {
@@ -118,7 +108,7 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
     ])
       .then(([pendingResult, data]) => {
         if (active) {
-          setPendingMappings(pendingResult.pendingMappings);
+          setPendingSchedules(pendingResult.pendingMappings.schedules);
           setMasterDataState({ locationId: activeLocationId, data });
         }
       })
@@ -445,7 +435,7 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
   };
 
   const handleMapSchedule = async (schedule) => {
-    const locationId = mappingSelections[`schedule:${schedule.id}`]
+    const locationId = scheduleMappingSelections[schedule.id]
       || defaultMappingLocationId;
     const location = activeLocations.find((item) => item.id === locationId);
     if (!location || !window.confirm(t(
@@ -460,38 +450,7 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
     setErrorMessage('');
     try {
       await mapScheduleToLocation(locationId, schedule.id);
-      await refreshPendingMappings();
-    } catch (error) {
-      setErrorMessage(error.message);
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handleMapMembershipGroup = async (group) => {
-    const mappingKey = (
-      `membership:${group.mappingKind}:${group.sourceLocationId || 'unmapped'}`
-      + `:${group.legacyPackageLabel}`
-    );
-    const locationId = group.sourceLocationId
-      || mappingSelections[mappingKey]
-      || defaultMappingLocationId;
-    const packageId = group.needsPackageMapping
-      ? mappingSelections[`${mappingKey}:package`]
-      : undefined;
-    if (!locationId || (group.needsPackageMapping && !packageId)) return;
-
-    setIsSaving(true);
-    setErrorMessage('');
-    try {
-      await mapMembershipGroupToLocation({
-        locationId,
-        sourceLocationId: group.sourceLocationId,
-        legacyPackageLabel: group.legacyPackageLabel,
-        mappingKind: group.mappingKind,
-        ...(packageId ? { packageId } : {}),
-      });
-      await refreshPendingMappings();
+      await refreshPendingSchedules();
     } catch (error) {
       setErrorMessage(error.message);
     } finally {
@@ -1027,12 +986,12 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
         ) : (
           <>
             <h4>{t('Jadwal tanpa cabang')}</h4>
-            {pendingMappings.schedules.length ? (
-              pendingMappings.schedules.map((schedule) => (
+            {pendingSchedules.length ? (
+              pendingSchedules.map((schedule, index) => (
                 <article className="pending-location-item" key={schedule.id}>
                   <div>
                     <strong>
-                      {t('Jadwal Legacy')} {pendingMappings.schedules.indexOf(schedule) + 1}
+                      {t('Jadwal Legacy')} {index + 1}
                     </strong>
                     <small>
                       {t('Kehadiran')}: {schedule.attendanceCount}
@@ -1044,11 +1003,11 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
                     <label className="settings-field">
                       <span>{t('Cabang tujuan')}</span>
                       <select
-                        value={mappingSelections[`schedule:${schedule.id}`]
+                        value={scheduleMappingSelections[schedule.id]
                           || defaultMappingLocationId}
-                        onChange={(event) => setMappingSelections((current) => ({
+                        onChange={(event) => setScheduleMappingSelections((current) => ({
                           ...current,
-                          [`schedule:${schedule.id}`]: event.target.value,
+                          [schedule.id]: event.target.value,
                         }))}
                         disabled={isSaving || !activeLocations.length}
                       >
@@ -1072,136 +1031,6 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
               ))
             ) : (
               <p className="account-description">{t('Tidak ada jadwal yang menunggu pemetaan.')}</p>
-            )}
-
-            <h4>{t('Membership tanpa cabang atau paket master')}</h4>
-            <p className="account-description">
-              {t('Total membership yang menunggu pemetaan')}: {pendingMappings.memberships.totalPending}
-            </p>
-            <p className="account-description">
-              {t('Tanpa cabang')}: {pendingMappings.memberships.needsLocationMapping}
-            </p>
-            <p className="account-description">
-              {t('Tanpa paket master')}: {pendingMappings.memberships.needsPackageMapping}
-            </p>
-            <p className="account-description">
-              {t('Detail membership individual disembunyikan untuk menjaga privasi Customer.')}
-            </p>
-            {pendingMappings.membershipGroups?.length ? (
-              <div className="pending-location-groups">
-                {pendingMappings.membershipGroups.map((group) => {
-                  const mappingKey = (
-                    `membership:${group.mappingKind}:`
-                    + `${group.sourceLocationId || 'unmapped'}:`
-                    + group.legacyPackageLabel
-                  );
-                  const targetLocationId = group.sourceLocationId
-                    || mappingSelections[mappingKey]
-                    || defaultMappingLocationId;
-                  const targetLocation = activeLocations.find(
-                    (location) => location.id === targetLocationId,
-                  );
-                  const packages = pendingMappings.availablePackages.filter(
-                    (item) => item.locationId === targetLocationId,
-                  );
-                  return (
-                    <article
-                      className="pending-location-item pending-location-item--group"
-                      key={mappingKey}
-                    >
-                      <div>
-                        <strong>{group.legacyPackageLabel}</strong>
-                        <small>
-                          {t('Jenis membership')}: {t(
-                            group.mappingKind === 'class' ? 'Class Membership' : 'Paket Membership',
-                          )}
-                          {' · '}
-                          {t('Jumlah')}: {group.totalCount}
-                          {' · '}
-                          {t('Tanpa cabang')}: {group.needsLocationMapping}
-                          {group.needsPackageMapping > 0 && (
-                            <>
-                              {' · '}
-                              {t('Tanpa paket master')}: {group.needsPackageMapping}
-                            </>
-                          )}
-                        </small>
-                      </div>
-                      <div className="pending-location-item__action">
-                        {group.sourceLocationId ? (
-                          <div className="settings-field">
-                            <span>{t('Cabang asal')}</span>
-                            <strong>
-                              {group.sourceLocationName || t('Cabang tidak diketahui')}
-                            </strong>
-                          </div>
-                        ) : (
-                          <label className="settings-field">
-                            <span>{t('Cabang tujuan')}</span>
-                            <select
-                              value={targetLocationId}
-                              onChange={(event) => setMappingSelections((current) => ({
-                                ...current,
-                                [mappingKey]: event.target.value,
-                                [`${mappingKey}:package`]: '',
-                              }))}
-                              disabled={isSaving || !activeLocations.length}
-                            >
-                              {activeLocations.map((location) => (
-                                <option key={location.id} value={location.id}>
-                                  {location.name}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        )}
-                        {group.needsPackageMapping > 0 && (
-                          <label className="settings-field">
-                            <span>{t('Paket Membership master')}</span>
-                            <select
-                              value={mappingSelections[`${mappingKey}:package`] || ''}
-                              onChange={(event) => setMappingSelections((current) => ({
-                                ...current,
-                                [`${mappingKey}:package`]: event.target.value,
-                              }))}
-                              disabled={isSaving || !packages.length}
-                              required
-                            >
-                              <option value="">{t('Pilih paket membership')}</option>
-                              {packages.map((item) => (
-                                <option key={item.id} value={item.id}>
-                                  {item.name}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        )}
-                        {group.sourceLocationId && !targetLocation && (
-                          <small className="pending-location-item__warning">
-                            {t('Cabang asal tidak aktif. Aktifkan cabang tersebut sebelum memetakan paket.')}
-                          </small>
-                        )}
-                        <button
-                          type="button"
-                          className="toggle-account-button"
-                          onClick={() => handleMapMembershipGroup(group)}
-                          disabled={isSaving
-                            || !targetLocation
-                            || (group.needsPackageMapping > 0 && !packages.length)
-                            || (group.needsPackageMapping > 0
-                              && !mappingSelections[`${mappingKey}:package`])}
-                        >
-                          {t('Petakan grup')}
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="account-description">
-                {t('Tidak ada grup membership yang menunggu pemetaan.')}
-              </p>
             )}
           </>
         )}
