@@ -14,6 +14,20 @@
   gap: 16px;
 }
 
+.followup-dashboard-heading {
+  min-width: 0;
+  padding: clamp(15px, 1.8vw, 20px);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  background:
+    linear-gradient(120deg, color-mix(in srgb, var(--accent-color) 9%, var(--bg-card)), var(--bg-card) 70%);
+  box-shadow: var(--gym-shadow-soft);
+}
+
+.followup-dashboard-heading > div {
+  min-width: 0;
+}
+
 .followup-dashboard-heading h1,
 .followup-dashboard-panel-heading h2,
 .followup-attention-panel h2 {
@@ -34,15 +48,14 @@
 }
 
 .followup-dashboard-eyebrow {
-  color: var(--accent-color);
+  color: var(--accent-ink);
   font-size: var(--gym-font-caption);
   font-weight: 700;
   letter-spacing: 0.08em;
 }
 
-.followup-dashboard-date {
-  color: var(--text-secondary);
-  font-size: var(--gym-font-body);
+.followup-dashboard-heading .live-clock {
+  flex: 0 0 auto;
 }
 
 .followup-dashboard-error {
@@ -64,19 +77,29 @@
   background: var(--bg-card);
 }
 
+.followup-dashboard-panel {
+  background: var(--bg-secondary);
+  box-shadow: var(--gym-shadow-soft);
+}
+
 .followup-dashboard-stat {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 9px;
+  border-color: color-mix(in srgb, var(--accent-color) 16%, var(--border-color));
+  background:
+    linear-gradient(145deg, color-mix(in srgb, var(--accent-color) 5%, var(--bg-card)), var(--bg-card) 72%);
+  box-shadow: var(--gym-shadow-soft);
 }
 
-.followup-dashboard-stat > span {
+.followup-dashboard-stat .dashboard-metric-header > span:first-child {
   color: var(--text-secondary);
   font-size: var(--gym-font-body);
 }
 
 .followup-dashboard-stat strong {
   font-size: var(--gym-font-stat);
+  font-variant-numeric: tabular-nums;
 }
 
 .followup-dashboard-stat small {
@@ -148,7 +171,8 @@
   padding: 12px;
   border: 1px solid var(--border-color);
   border-radius: 10px;
-  background: var(--bg-primary);
+  background: var(--bg-card);
+  box-shadow: 0 2px 8px var(--shadow-color);
 }
 
 .followup-priority-card-heading {
@@ -386,8 +410,12 @@
   .followup-dashboard-heading {
     flex-direction: column;
     gap: 8px;
+    padding: 13px 14px;
   }
 
+  .followup-dashboard-heading .live-clock {
+    text-align: left;
+  }
   .followup-dashboard-heading h1 {
     font-size: var(--gym-font-stat);
   }

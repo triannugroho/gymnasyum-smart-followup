@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  CircleCheck,
+  MessageCircle,
+  UserCheck,
+  Users,
+} from 'lucide-react';
+import {
   confirmFollowUpReply,
   generateFollowUpRecommendationDraft,
   generateFollowUpTaskDraft,
@@ -12,6 +18,8 @@ import {
 } from '../utils/followupSendEligibility.js';
 import useI18n from '../i18n/useI18n.js';
 import FollowupActionModal from './FollowupActionModal.jsx';
+import LiveClock from './LiveClock.jsx';
+import '../assets/styles/shared/DashboardMetrics.css';
 import '../assets/styles/shared/FollowupDashboard.css';
 
 const activeStatuses = new Set(['pending', 'no_response']);
@@ -273,33 +281,40 @@ function FollowupDashboard({
           <h1>{t('Dashboard')}</h1>
           <p>{t('Prioritaskan tindak lanjut dan pantau aktivitas cabang.')}</p>
         </div>
-        <span className="followup-dashboard-date">{formatDate(new Date(), {
-          weekday: 'long',
-          day: 'numeric',
-          month: 'long',
-          year: 'numeric',
-        })}</span>
+        <LiveClock />
       </header>
 
       {error && <p className="followup-dashboard-error" role="alert">{t(error)}</p>}
 
       <section className="followup-dashboard-stats">
         <article className="followup-dashboard-stat">
-          <span>{t('Total Member')}</span>
+          <div className="dashboard-metric-header">
+            <span>{t('Total Member')}</span>
+            <span className="dashboard-metric-icon"><Users aria-hidden="true" /></span>
+          </div>
           <strong>{formatNumber(summary.totalMembers || 0)}</strong>
           <small>{t('Seluruh pelanggan terdaftar')}</small>
         </article>
         <article className="followup-dashboard-stat">
-          <span>{t('Member Berkunjung Hari Ini')}</span>
+          <div className="dashboard-metric-header">
+            <span>{t('Member Berkunjung Hari Ini')}</span>
+            <span className="dashboard-metric-icon"><UserCheck aria-hidden="true" /></span>
+          </div>
           <strong>{formatNumber(summary.membersVisitedToday || 0)}</strong>
         </article>
         <article className="followup-dashboard-stat">
-          <span>{t('Perlu Ditindaklanjuti')}</span>
+          <div className="dashboard-metric-header">
+            <span>{t('Perlu Ditindaklanjuti')}</span>
+            <span className="dashboard-metric-icon"><MessageCircle aria-hidden="true" /></span>
+          </div>
           <strong>{formatNumber(summary.needsFollowup || 0)}</strong>
           <small>{t('Follow-up yang masih aktif')}</small>
         </article>
         <article className="followup-dashboard-stat">
-          <span>{t('Selesai')}</span>
+          <div className="dashboard-metric-header">
+            <span>{t('Selesai')}</span>
+            <span className="dashboard-metric-icon"><CircleCheck aria-hidden="true" /></span>
+          </div>
           <strong>{formatNumber(summary.completedFollowups || 0)}</strong>
           <small>{t('Seluruh follow-up berstatus selesai')}</small>
         </article>

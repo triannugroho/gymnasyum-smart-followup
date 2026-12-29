@@ -1,0 +1,41 @@
+.live-clock {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 3px;
+  text-align: right;
+}
+
+.live-clock__label,
+.live-clock__date {
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+  line-height: 1.4;
+}
+
+.live-clock__time {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 7px;
+}
+
+.live-clock__value {
+  color: var(--text-primary);
+  font-size: clamp(1.05rem, 2vw, 1.35rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.live-clock__zone {
+  color: var(--accent-ink);
+  font-size: var(--gym-font-caption);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.live-clock__date {
+  overflow-wrap: anywhere;
+}

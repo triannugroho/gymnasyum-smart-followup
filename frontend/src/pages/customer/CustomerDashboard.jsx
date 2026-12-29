@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Activity, CalendarDays, Dumbbell } from 'lucide-react';
 import {
   cancelCustomerPortalMembershipRequest,
   createCustomerPortalMembershipRequest,
@@ -10,11 +11,12 @@ import {
 } from '../../services/api.js';
 import useI18n from '../../i18n/useI18n.js';
 import Modal from '../../components/Modal.jsx';
+import LiveClock from '../../components/LiveClock.jsx';
+import '../../assets/styles/shared/DashboardMetrics.css';
 import '../../assets/styles/customer/CustomerDashboard.css';
 
 function CustomerDashboard() {
   const { t, formatDate, formatDateTime, formatNumber } = useI18n();
-  const [currentTime, setCurrentTime] = useState(() => new Date());
   const [dashboard, setDashboard] = useState(null);
   const [memberships, setMemberships] = useState([]);
   const [schedules, setSchedules] = useState([]);
@@ -38,13 +40,6 @@ function CustomerDashboard() {
   const [requestError, setRequestError] = useState('');
   const [requestMessage, setRequestMessage] = useState('');
   const hasPendingRequest = dashboard?.membershipRequest?.status === 'pending';
-
-  useEffect(() => {
-    const intervalId = window.setInterval(() => {
-      setCurrentTime(new Date());
-    }, 1000);
-    return () => window.clearInterval(intervalId);
-  }, []);
 
   useEffect(() => {
     let active = true;
@@ -243,26 +238,17 @@ function CustomerDashboard() {
     approved: 'approved',
     rejected: 'rejected',
   }[membershipRequestStatus] || 'completed';
-  const clockParts = new Intl.DateTimeFormat(undefined, {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(currentTime);
-  const clockTime = ['hour', 'minute', 'second']
-    .map((partType) => clockParts.find((part) => part.type === partType).value)
-    .join(':');
-  const timeZone = new Intl.DateTimeFormat('id-ID', {
-    timeZoneName: 'short',
-  }).formatToParts(currentTime)
-    .find((part) => part.type === 'timeZoneName')?.value
-    || Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const currentDate = new Intl.DateTimeFormat(undefined, {
-    weekday: 'long',
-    day: '2-digit',
-    month: 'long',
-    year: 'numeric',
-  }).format(currentTime);
+  const getScheduleLocation = (schedule) => {
+    const matchingMembership = activeMemberships.find((membership) => (
+      schedule.type === 'group_class'
+        ? membership.className && membership.className === schedule.title
+        : membership.packageName && membership.packageName === schedule.title
+    ));
+    return schedule.location
+      || matchingMembership?.locationName
+      || activeMemberships[0]?.locationName
+      || t('Belum ditentukan');
+  };
 
   return (
     <section className="customer-dashboard">
@@ -273,19 +259,7 @@ function CustomerDashboard() {
           <p>{t('Selamat datang di Gymnasyum.')}</p>
         </div>
         <div className="customer-dashboard__header-meta">
-          <div className="customer-dashboard__clock">
-            <span className="customer-dashboard__header-label">{t('Waktu saat ini')}</span>
-            <div className="customer-dashboard__clock-time">
-              <time
-                className="customer-dashboard__clock-value"
-                dateTime={currentTime.toISOString()}
-              >
-                {clockTime}
-              </time>
-              <span className="customer-dashboard__clock-zone">{timeZone}</span>
-            </div>
-            <span className="customer-dashboard__clock-date">{currentDate}</span>
-          </div>
+          <LiveClock />
           {dashboard && (
             <div className="customer-dashboard__header-last-visit">
               <span className="customer-dashboard__header-label">{t('Kunjungan terakhir')}</span>
@@ -310,15 +284,24 @@ function CustomerDashboard() {
         <div className="customer-dashboard__content">
           <div className="customer-dashboard__metrics">
             <article>
-              <span>{t('Membership aktif')}</span>
+              <div className="dashboard-metric-header">
+                <span>{t('Membership aktif')}</span>
+                <span className="dashboard-metric-icon"><Dumbbell aria-hidden="true" /></span>
+              </div>
               <strong>{formatNumber(dashboard.activeMembershipCount || 0)}</strong>
             </article>
             <article>
-              <span>{t('Jadwal mendatang')}</span>
+              <div className="dashboard-metric-header">
+                <span>{t('Jadwal mendatang')}</span>
+                <span className="dashboard-metric-icon"><CalendarDays aria-hidden="true" /></span>
+              </div>
               <strong>{formatNumber(dashboard.upcomingScheduleCount || 0)}</strong>
             </article>
             <article>
-              <span>{t('Total kunjungan')}</span>
+              <div className="dashboard-metric-header">
+                <span>{t('Total kunjungan')}</span>
+                <span className="dashboard-metric-icon"><Activity aria-hidden="true" /></span>
+              </div>
               <strong>{formatNumber(dashboard.totalVisits || 0)}</strong>
             </article>
           </div>
@@ -339,7 +322,7 @@ function CustomerDashboard() {
                       {membership.className && (
                         <p>{t('Kelas')}: {membership.className}</p>
                       )}
-                      <dl>
+                      <dl className="customer-dashboard__membership-details">
                         <div>
                           <dt>{t('Lokasi')}</dt>
                           <dd>{membership.locationName || t('Belum ditentukan')}</dd>
@@ -442,22 +425,30 @@ function CustomerDashboard() {
                 {t('Belum ada jadwal kelas mendatang.')}
               </p>
             ) : (
-              <div className="customer-dashboard__cards">
+              <div className="customer-dashboard__cards customer-dashboard__schedule-grid">
                 {schedules.map((schedule) => (
-                  <article className="customer-dashboard__detail-card" key={schedule.id}>
+                  <article className="customer-dashboard__detail-card customer-dashboard__schedule-card" key={schedule.id}>
                     <h3>{schedule.title}</h3>
-                    <dl>
+                    <dl className="customer-dashboard__schedule-details">
                       <div>
                         <dt>{t('Waktu mulai')}</dt>
-                        <dd>{formatDateTime(schedule.startsAt)}</dd>
+                        <dd>
+                          <time className="customer-dashboard__schedule-time" dateTime={schedule.startsAt}>
+                            {formatDateTime(schedule.startsAt)}
+                          </time>
+                        </dd>
                       </div>
                       <div>
                         <dt>{t('Waktu selesai')}</dt>
-                        <dd>{formatDateTime(schedule.endsAt)}</dd>
+                        <dd>
+                          <time className="customer-dashboard__schedule-time" dateTime={schedule.endsAt}>
+                            {formatDateTime(schedule.endsAt)}
+                          </time>
+                        </dd>
                       </div>
                       <div>
                         <dt>{t('Lokasi')}</dt>
-                        <dd>{schedule.location || t('Belum ditentukan')}</dd>
+                        <dd>{getScheduleLocation(schedule)}</dd>
                       </div>
                     </dl>
                   </article>

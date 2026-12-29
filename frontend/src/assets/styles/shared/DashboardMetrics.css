@@ -1,0 +1,25 @@
+.dashboard-metric-header {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dashboard-metric-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--accent-color) 18%, var(--border-color));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent-color) 9%, var(--bg-card));
+  color: var(--accent-ink);
+}
+
+.dashboard-metric-icon svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.8;
+}

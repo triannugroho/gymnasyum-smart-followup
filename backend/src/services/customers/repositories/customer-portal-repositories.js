@@ -611,7 +611,7 @@ const findPortalSchedulesByUserId = async (userId) => {
        schedule.starts_at AS "startsAt",
        schedule.ends_at AS "endsAt",
        COALESCE(trainer.name, schedule.trainer_name) AS "trainerName",
-       COALESCE(schedule_location.name, schedule.location) AS location
+       COALESCE(schedule_location.name, schedule.location, gym_location.name) AS location
      FROM schedules schedule
      JOIN customers customer
        ON customer.user_id = $1
@@ -624,6 +624,9 @@ const findPortalSchedulesByUserId = async (userId) => {
        ON trainer.id = schedule.trainer_id
      LEFT JOIN schedule_locations schedule_location
        ON schedule_location.id = schedule.location_id
+     LEFT JOIN gym_locations gym_location
+       ON gym_location.id = schedule.gym_location_id
+       AND gym_location.status = 'active'
      WHERE ${eligibleScheduleConditions}
      ORDER BY schedule.starts_at ASC`,
     [userId],

@@ -46,7 +46,6 @@
   gap: clamp(14px, 2vw, 24px);
 }
 
-.customer-dashboard__clock,
 .customer-dashboard__header-last-visit {
   display: grid;
   min-width: 0;
@@ -59,36 +58,6 @@
   color: var(--text-secondary);
   font-size: var(--gym-font-caption);
   line-height: 1.35;
-}
-
-.customer-dashboard__clock-time {
-  display: flex;
-  align-items: baseline;
-  justify-content: flex-end;
-  gap: 7px;
-}
-
-.customer-dashboard__clock-value {
-  color: var(--text-primary);
-  font-size: clamp(1.05rem, 2vw, 1.35rem);
-  font-variant-numeric: tabular-nums;
-  font-weight: 750;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-}
-
-.customer-dashboard__clock-zone {
-  color: var(--accent-ink);
-  font-size: var(--gym-font-caption);
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.customer-dashboard__clock-date {
-  color: var(--text-secondary);
-  font-size: var(--gym-font-caption);
-  line-height: 1.4;
-  overflow-wrap: anywhere;
 }
 
 .customer-dashboard__header-last-visit strong {
@@ -134,11 +103,12 @@
   padding: 12px 14px;
   border: 1px solid var(--border-color);
   border-radius: 15px;
-  background: var(--bg-card);
+  background:
+    linear-gradient(145deg, color-mix(in srgb, var(--accent-color) 5%, var(--bg-card)), var(--bg-card) 72%);
   box-shadow: var(--gym-shadow-soft);
 }
 
-.customer-dashboard__metrics span {
+.customer-dashboard__metrics .dashboard-metric-header > span:first-child {
   color: var(--text-secondary);
   line-height: 1.45;
 }
@@ -157,7 +127,7 @@
   padding: clamp(13px, 1.8vw, 18px);
   border: 1px solid var(--border-color);
   border-radius: 16px;
-  background: var(--bg-card);
+  background: var(--bg-secondary);
   box-shadow: var(--gym-shadow-soft);
 }
 
@@ -181,8 +151,13 @@
 .customer-dashboard__cards {
   display: grid;
   min-width: 0;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: 10px;
+}
+
+.customer-dashboard__schedule-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
 }
 
 .customer-dashboard__detail-card,
@@ -198,8 +173,71 @@
   display: grid;
   min-width: 0;
   align-content: start;
+  gap: 10px;
+  box-shadow: 0 3px 10px var(--shadow-color);
+}
+
+.customer-dashboard__membership-details {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  box-shadow: 0 2px 8px var(--shadow-color);
+}
+
+.customer-dashboard__detail-card .customer-dashboard__membership-details > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 4px;
+  padding: 9px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+}
+
+.customer-dashboard__membership-details dt {
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+}
+
+.customer-dashboard__detail-card .customer-dashboard__membership-details dd {
+  color: var(--text-primary);
+  font-size: var(--gym-font-caption);
+  font-weight: 600;
+}
+
+.customer-dashboard__schedule-details {
+  display: grid;
+  gap: 8px;
+}
+
+.customer-dashboard__schedule-details > div {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.customer-dashboard__schedule-details dt {
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+}
+
+.customer-dashboard__schedule-details dd {
+  min-width: 0;
+  margin: 0;
+}
+
+.customer-dashboard__schedule-time {
+  display: inline-flex;
+  max-width: 100%;
+  padding: 6px 9px;
+  border: 1px solid color-mix(in srgb, var(--accent-color) 22%, var(--border-color));
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent-color) 8%, var(--bg-card));
+  color: var(--accent-ink);
+  font-size: var(--gym-font-caption);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .customer-dashboard__detail-card h3 {
@@ -562,12 +600,12 @@
     gap: 12px;
   }
 
-  .customer-dashboard__clock,
+  .live-clock,
   .customer-dashboard__header-last-visit {
     text-align: left;
   }
 
-  .customer-dashboard__clock-time {
+  .live-clock__time {
     justify-content: flex-start;
   }
 
@@ -577,6 +615,14 @@
 
   .customer-dashboard__metrics {
     gap: 10px;
+  }
+
+  .customer-dashboard__schedule-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .customer-dashboard__membership-details {
+    gap: 7px;
   }
 
   .customer-dashboard__metrics article {
@@ -649,5 +695,11 @@
   .customer-dashboard__membership-modal .app-modal__actions button,
   .customer-dashboard__cancel-modal .app-modal__actions button {
     width: fit-content;
+  }
+}
+
+@media (min-width: 521px) and (max-width: 1000px) {
+  .customer-dashboard__schedule-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
