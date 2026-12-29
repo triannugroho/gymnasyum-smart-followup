@@ -27,6 +27,11 @@ const getAdminDashboard = async ({ locationId }) => {
        (SELECT COUNT(id)::int
         FROM customer_memberships
         WHERE status = 'active'
+          AND (
+            membership_start IS NULL
+            OR membership_start <= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+          )
+          AND membership_end >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
           AND ($1::uuid IS NULL OR gym_location_id = $1))
          AS "activeMemberships",
        (SELECT COUNT(id)::int

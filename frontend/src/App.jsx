@@ -38,12 +38,6 @@ import {
   PAGE_PATHS,
 } from './utils/roleAccess.js';
 
-const SPV_LOCATION_NAMES = new Set([
-  'Gymnasium Bintaro',
-  'Gymnasium Kemang',
-  'Gymnasyum Galaxy',
-]);
-
 const getSpvLocationStorageKey = (userId) =>
   `gymnasyum_spv_active_location_${userId}`;
 
@@ -303,12 +297,10 @@ function App() {
     getActiveGymLocations()
       .then(({ locations }) => {
         if (!active) return;
-        const availableLocations = locations
-          .filter((location) => SPV_LOCATION_NAMES.has(location.name))
-          .map((location) => ({
-            ...location,
-            displayName: getSpvLocationDisplayName(location),
-          }));
+        const availableLocations = locations.map((location) => ({
+          ...location,
+          displayName: getSpvLocationDisplayName(location),
+        }));
         if (availableLocations.length === 0) {
           throw new Error('Tidak ada cabang SPV aktif yang tersedia.');
         }

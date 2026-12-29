@@ -1,9 +1,3 @@
-const allowedSpvLocationNames = [
-  'Gymnasium Bintaro',
-  'Gymnasium Kemang',
-  'Gymnasyum Galaxy',
-];
-
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const getRequestedLocationId = (req) => {
@@ -60,15 +54,13 @@ export const resolveLocationScope = async (req, query) => {
   const result = await query(
     `SELECT id, name, status
      FROM public.gym_locations
-     WHERE id = $1
-       AND status = 'active'
-       AND name = ANY($2::text[])`,
-    [requested.locationId, allowedSpvLocationNames],
+     WHERE id = $1 AND status = 'active'`,
+    [requested.locationId],
   );
   const location = result.rows[0];
   if (!location) {
     return {
-      error: 'Cabang tidak aktif atau tidak tersedia untuk akses SPV.',
+      error: 'Cabang tidak aktif atau tidak tersedia.',
       status: 403,
     };
   }

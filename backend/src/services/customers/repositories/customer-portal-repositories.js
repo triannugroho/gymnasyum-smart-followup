@@ -31,6 +31,33 @@ const eligibleMembershipScheduleConditions = `
   )
 `;
 
+const historicalMembershipScheduleConditions = `
+  membership.gym_location_id = schedule.gym_location_id
+  AND (
+    membership.membership_start IS NULL
+    OR membership.membership_start
+      <= (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
+  )
+  AND membership.membership_end
+    >= (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
+  AND (
+    (
+      schedule.type = 'group_class'
+      AND (
+        membership.membership_class_id = schedule.class_id
+        OR (
+          membership.membership_class_id IS NULL
+          AND membership_package.usage_type = 'group_class'
+        )
+      )
+    )
+    OR (
+      schedule.type = 'personal_training'
+      AND membership_package.usage_type = 'personal_training'
+    )
+  )
+`;
+
 const eligibleScheduleConditions = `
   schedule.status = 'scheduled'
   AND schedule.deleted_at IS NULL
@@ -524,8 +551,7 @@ const findPortalDashboardByUserId = async (userId) => {
              LEFT JOIN schedule_packages membership_package
                ON membership_package.id = membership.membership_package_id
              WHERE membership.customer_id = customer.id
-               AND ${activeMembershipConditions}
-               AND ${eligibleMembershipScheduleConditions}
+               AND ${historicalMembershipScheduleConditions}
            )
        ) AS "totalVisits",
        (
@@ -542,8 +568,7 @@ const findPortalDashboardByUserId = async (userId) => {
              LEFT JOIN schedule_packages membership_package
                ON membership_package.id = membership.membership_package_id
              WHERE membership.customer_id = customer.id
-               AND ${activeMembershipConditions}
-               AND ${eligibleMembershipScheduleConditions}
+               AND ${historicalMembershipScheduleConditions}
            )
        ) AS "lastVisitAt",
        (

@@ -11,7 +11,7 @@ const makeRequest = ({ header, query, user } = {}) => ({
   },
 });
 
-test('SPV scope defaults to the account branch and queries only approved branches', async () => {
+test('SPV scope defaults to the account branch and resolves it dynamically', async () => {
   const req = makeRequest();
   let queryValues;
   const result = await resolveLocationScope(req, async (_sql, values) => {
@@ -26,24 +26,26 @@ test('SPV scope defaults to the account branch and queries only approved branche
   });
 
   assert.equal(result.location.id, req.user.gym_location_id);
-  assert.deepEqual(queryValues[1], [
-    'Gymnasium Bintaro',
-    'Gymnasium Kemang',
-    'Gymnasyum Galaxy',
-  ]);
+  assert.deepEqual(queryValues, [req.user.gym_location_id]);
 });
 
-test('SPV scope uses a valid selected branch and denies locations outside the allowlist', async () => {
+test('SPV scope accepts any active branch selected by the user', async () => {
   const selectedLocationId = 'b2222222-2222-4222-8222-222222222222';
   const req = makeRequest({ header: selectedLocationId });
-  let queriedId;
+  let queriedValues;
   const result = await resolveLocationScope(req, async (_sql, values) => {
-    queriedId = values[0];
-    return { rows: [] };
+    queriedValues = values;
+    return {
+      rows: [{
+        id: selectedLocationId,
+        name: 'New active branch',
+        status: 'active',
+      }],
+    };
   });
 
-  assert.equal(queriedId, selectedLocationId);
-  assert.equal(result.status, 403);
+  assert.deepEqual(queriedValues, [selectedLocationId]);
+  assert.equal(result.location.id, selectedLocationId);
 });
 
 test('SPV scope rejects conflicting header and query branches', async () => {

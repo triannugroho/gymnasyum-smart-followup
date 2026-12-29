@@ -107,6 +107,7 @@ const validateMemberships = async (
   ids,
   type,
   classId,
+  packageId,
   locationId,
 ) => {
   if (!ids.length) return true;
@@ -135,16 +136,33 @@ const validateMemberships = async (
        AND (
          (
            $3 = 'group_class'
-           AND $4::uuid IS NOT NULL
-           AND membership.membership_class_id = $4
+           AND (
+             (
+               $4::uuid IS NOT NULL
+               AND (
+                 membership.membership_class_id = $4
+                 OR (
+                   membership.membership_class_id IS NULL
+                   AND package.usage_type = 'group_class'
+                 )
+               )
+             )
+             OR (
+               $4::uuid IS NULL
+               AND membership.membership_class_id IS NULL
+               AND membership.membership_package_id = $6
+               AND package.usage_type = 'group_class'
+             )
+           )
          )
          OR (
            $3 = 'personal_training'
            AND package.usage_type IS NOT NULL
            AND package.usage_type = $2
+           AND ($6::uuid IS NULL OR membership.membership_package_id = $6)
          )
        )`,
-    [ids, packageType, type, classId || null, locationId],
+    [ids, packageType, type, classId || null, locationId, packageId || null],
   );
   return result.rows[0].count === ids.length;
 };
@@ -281,6 +299,7 @@ const create = async (data, createdBy, locationId) => {
       participantIds,
       data.type,
       data.class_id,
+      data.package_id,
       locationId,
     ))) {
       await client.query('ROLLBACK');
@@ -405,6 +424,7 @@ const update = async (id, data, locationId) => {
       participantIds,
       data.type,
       masterData.class_id,
+      masterData.package_id,
       locationId,
     ))) {
       await client.query('ROLLBACK');

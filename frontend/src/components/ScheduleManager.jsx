@@ -420,8 +420,13 @@ function ScheduleManager({ title, description, canManage }) {
       form.type === 'group_class'
         ? (
         form.classId
-        && customer.membership_class_id
-        && customer.membership_class_id === form.classId
+        && (
+          customer.membership_class_id === form.classId
+          || (
+            !customer.membership_class_id
+            && customer.membership_package_type === 'group_class'
+          )
+        )
         )
         : customer.membership_package_type === expectedMembershipType
     )

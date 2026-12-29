@@ -29,10 +29,21 @@ const findAll = async ({
 
   const whereClause = `WHERE ${conditions.join(' AND ')}`;
   const summaryValues = [locationId];
-  const summaryRecordedBy = recordedBy
-    ? 'AND attendance.recorded_by = $2'
-    : '';
-  if (recordedBy) summaryValues.push(recordedBy);
+  const summaryConditions = ['schedule.gym_location_id = $1'];
+  if (!includeAllStatuses) {
+    summaryConditions.push("attendance.status IN ('present', 'late')");
+  }
+  if (recordedBy) {
+    summaryValues.push(recordedBy);
+    summaryConditions.push(`attendance.recorded_by = $${summaryValues.length}`);
+  }
+  if (search.trim()) {
+    summaryValues.push(`%${search.trim()}%`);
+    summaryConditions.push(
+      `(customer.name ILIKE $${summaryValues.length}
+        OR staff.name ILIKE $${summaryValues.length})`,
+    );
+  }
 
   const [data, summary] = await Promise.all([
     pool.query(
@@ -52,7 +63,7 @@ const findAll = async ({
        FROM attendances attendance
        JOIN customers customer ON customer.id = attendance.customer_id
        JOIN schedules schedule
-         ON schedule.id = attendance.schedule_id AND schedule.deleted_at IS NULL
+         ON schedule.id = attendance.schedule_id
        LEFT JOIN users staff ON staff.id = attendance.recorded_by
        ${whereClause}
        ORDER BY COALESCE(attendance.checked_in_at, attendance.created_at) DESC`,
@@ -62,16 +73,13 @@ const findAll = async ({
       `SELECT COUNT(attendance.id)::int AS "totalVisits",
          COUNT(DISTINCT attendance.customer_id)::int AS "uniqueMembers",
          COUNT(DISTINCT attendance.recorded_by)
-           FILTER (
-             WHERE staff.role IN ('admin', 'spv') AND staff.is_active = TRUE
-           )::int AS "recordingStaff"
+           FILTER (WHERE staff.id IS NOT NULL)::int AS "recordingStaff"
        FROM attendances attendance
        JOIN schedules schedule
-         ON schedule.id = attendance.schedule_id AND schedule.deleted_at IS NULL
+         ON schedule.id = attendance.schedule_id
+       JOIN customers customer ON customer.id = attendance.customer_id
        LEFT JOIN users staff ON staff.id = attendance.recorded_by
-       WHERE attendance.status IN ('present', 'late')
-         AND schedule.gym_location_id = $1
-         ${summaryRecordedBy}`,
+       WHERE ${summaryConditions.join(' AND ')}`,
       summaryValues,
     ),
   ]);

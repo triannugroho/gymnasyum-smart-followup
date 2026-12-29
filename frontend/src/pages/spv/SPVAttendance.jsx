@@ -22,22 +22,26 @@ import Modal from '../../components/Modal.jsx';
 
 const isEligibleMemberForSchedule = (customer, schedule) => {
   if (!customer.membership_current) return false;
-  const isScheduledMember = schedule.customerId === customer.id
-    || (schedule.members || []).some((member) => member.id === customer.id);
-  if (!isScheduledMember) return false;
 
   if (schedule.type === 'group_class') {
-    return customer.membership_class_id === schedule.classId
-      || (
-        !schedule.classId
+    return schedule.classId
+      ? customer.membership_class_id === schedule.classId
+        || (
+          !customer.membership_class_id
+          && customer.membership_package_type === 'group_class'
+        )
+      : !customer.membership_class_id
         && customer.membership_package_id === schedule.packageId
-        && customer.membership_package_type === 'group_class'
-      );
+        && customer.membership_package_type === 'group_class';
   }
 
   return customer.membership_package_id === schedule.packageId
     && customer.membership_package_type === 'personal_training'
-    && schedule.packageType === 'personal_training';
+    && schedule.packageType === 'personal_training'
+    && (
+      schedule.customerId === customer.id
+      || (schedule.members || []).some((member) => member.id === customer.id)
+    );
 };
 
 function SPVAttendance({ currentUserRole }) {
@@ -488,14 +492,6 @@ function SPVAttendance({ currentUserRole }) {
                       </span>
                       {item.recordedBy || t('Tidak diketahui')}
                     </span>
-                  </dd>
-                </div>
-                <div className="spv-record-card__field">
-                  <dt className="spv-record-card__label">{t('Event head terpercaya')}</dt>
-                  <dd className="spv-record-card__value spv-attendance-event-head">
-                    {canCorrectAttendance(item.eventHeadId)
-                      ? <code title={item.eventHeadId}>{item.eventHeadId}</code>
-                      : t('Tidak tersedia')}
                   </dd>
                 </div>
                 <div className="spv-record-card__field">

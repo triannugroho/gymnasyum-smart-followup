@@ -142,7 +142,6 @@ const customerSelect = `
     JOIN schedules schedule
       ON schedule.id = attendance.schedule_id
       AND schedule.gym_location_id = $1
-      AND schedule.deleted_at IS NULL
     WHERE attendance.customer_id = c.id
       AND attendance.status IN ('present', 'late')
       AND (
@@ -176,7 +175,6 @@ const customerSelect = `
     JOIN schedules schedule
       ON schedule.id = attendance.schedule_id
       AND schedule.gym_location_id = $1
-      AND schedule.deleted_at IS NULL
     WHERE attendance.status IN ('present', 'late')
     GROUP BY attendance.customer_id
   ) visits ON visits.customer_id = c.id

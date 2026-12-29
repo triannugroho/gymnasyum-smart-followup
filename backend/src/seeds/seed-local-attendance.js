@@ -11,12 +11,12 @@ const expectedDatabase = 'gymnasyum_db';
 const expectedHost = 'localhost';
 const expectedPort = 5432;
 const confirmationFlag = '--confirm-local-gymnasyum-db';
-const sourceReference = 'local-attendance-fixtures';
+const sourceReference = 'local-integration-fixtures';
 const visitsPerBranch = 8;
 const locations = [
-  { name: 'Gymnasium Bintaro', key: 'bintaro' },
-  { name: 'Gymnasium Kemang', key: 'kemang' },
-  { name: 'Gymnasyum Galaxy', key: 'galaxy' },
+  { name: 'Gymnasium Bintaro' },
+  { name: 'Gymnasium Kemang' },
+  { name: 'Gymnasyum Galaxy' },
 ];
 
 const isLoopbackAddress = (address) => {
@@ -124,9 +124,14 @@ const getActiveMembers = async (client, locationId) => {
      LEFT JOIN users customer_account
        ON customer_account.id = customer.user_id
        AND customer_account.role = 'customer'
+     LEFT JOIN gym_location_classes class_mapping
+       ON class_mapping.gym_location_id = membership.gym_location_id
+       AND class_mapping.class_id = membership.membership_class_id
+       AND class_mapping.is_available = TRUE
      LEFT JOIN schedule_classes class
        ON class.id = membership.membership_class_id
        AND class.archived_at IS NULL
+       AND class_mapping.class_id IS NOT NULL
      LEFT JOIN schedule_packages package
        ON package.id = membership.membership_package_id
        AND package.archived_at IS NULL
@@ -194,44 +199,179 @@ const getAvailableTrainer = async (client, locationId) => {
   return result.rows[0] || null;
 };
 
+const getAvailableClass = async (client, locationId) => {
+  const result = await client.query(
+    `SELECT class.id, class.name
+     FROM gym_location_classes mapping
+     JOIN schedule_classes class
+       ON class.id = mapping.class_id
+       AND class.archived_at IS NULL
+     WHERE mapping.gym_location_id = $1
+       AND mapping.is_available = TRUE
+     ORDER BY class.name, class.id
+     LIMIT 1`,
+    [locationId],
+  );
+  if (!result.rowCount) {
+    throw new Error(`No active class is mapped to branch ${locationId}.`);
+  }
+  return result.rows[0];
+};
+
+const normalizeLegacyAttendanceFixtures = async (client, branchIds) => {
+  const result = await client.query(
+    `WITH legacy_schedules AS (
+       SELECT DISTINCT ON (schedule.id)
+         schedule.id,
+         class.id AS class_id,
+         class.name AS class_name
+       FROM schedules schedule
+       LEFT JOIN LATERAL (
+         SELECT membership.membership_class_id
+         FROM attendances attendance
+         JOIN customer_memberships membership
+           ON membership.customer_id = attendance.customer_id
+           AND membership.gym_location_id = schedule.gym_location_id
+         WHERE attendance.schedule_id = schedule.id
+         ORDER BY
+           CASE WHEN membership.status = 'active' THEN 0 ELSE 1 END,
+           membership.created_at DESC,
+           membership.id DESC
+         LIMIT 1
+       ) member_membership ON TRUE
+       JOIN LATERAL (
+         SELECT class_master.id, class_master.name
+         FROM gym_location_classes mapping
+         JOIN schedule_classes class_master
+           ON class_master.id = mapping.class_id
+           AND class_master.archived_at IS NULL
+         WHERE mapping.gym_location_id = schedule.gym_location_id
+           AND mapping.is_available = TRUE
+         ORDER BY
+           CASE
+             WHEN class_master.id = member_membership.membership_class_id
+               THEN 0
+             WHEN class_master.id = schedule.class_id THEN 1
+             ELSE 2
+           END,
+           class_master.name,
+           class_master.id
+         LIMIT 1
+       ) class ON TRUE
+       WHERE schedule.title LIKE 'Local Demo Attendance %'
+         AND schedule.description = 'Local attendance fixture'
+         AND schedule.type = 'group_class'
+         AND schedule.gym_location_id = ANY($1::uuid[])
+       ORDER BY schedule.id
+     )
+     UPDATE schedules schedule
+     SET title = legacy_schedules.class_name,
+         description = 'Local integration attendance history',
+         class_id = legacy_schedules.class_id,
+         package_id = NULL,
+         updated_at = NOW()
+     FROM legacy_schedules
+     WHERE schedule.id = legacy_schedules.id
+     RETURNING schedule.id`,
+    [branchIds],
+  );
+  const remaining = await client.query(
+    `SELECT COUNT(*)::int AS count
+     FROM schedules
+     WHERE title LIKE 'Local Demo Attendance %'
+       AND description = 'Local attendance fixture'
+       AND gym_location_id = ANY($1::uuid[])`,
+    [branchIds],
+  );
+  if (remaining.rows[0].count) {
+    throw new Error(
+      `Could not map ${remaining.rows[0].count} legacy attendance fixture schedules to active classes.`,
+    );
+  }
+  return result.rowCount;
+};
+
 const ensureSchedule = async ({
   client,
   locationId,
   actorId,
   member,
-  branchKey,
-  runDate,
+  defaultClass,
   visitNumber,
   trainer,
 }) => {
-  const title = `Local Demo Attendance ${runDate} - ${branchKey} - ${String(visitNumber).padStart(2, '0')}`;
   const type = member.class_id || member.package_type === 'group_class'
     ? 'group_class'
     : 'personal_training';
-  const result = await client.query(
-    `SELECT id, type, customer_id, class_id, package_id, starts_at,
-       deleted_at
-     FROM schedules
-     WHERE gym_location_id = $1 AND title = $2`,
-    [locationId, title],
+  const classId = type === 'group_class'
+    ? member.class_id || defaultClass.id
+    : null;
+  const packageId = type === 'personal_training' ? member.package_id : null;
+  const title = type === 'group_class'
+    ? member.class_name || defaultClass.name
+    : member.package_name;
+
+  const existing = await client.query(
+    `SELECT schedule.id, schedule.type, schedule.customer_id,
+       schedule.class_id, schedule.package_id, schedule.starts_at,
+       schedule.deleted_at
+     FROM schedules schedule
+     WHERE schedule.gym_location_id = $1
+       AND schedule.description = 'Local integration attendance history'
+       AND schedule.title = $2
+       AND schedule.starts_at = (
+         (
+           (NOW() AT TIME ZONE 'Asia/Jakarta')::date - $3::int
+           + TIME '08:00'
+           + (($3::int - 1) % 8) * INTERVAL '1 hour'
+         ) AT TIME ZONE 'Asia/Jakarta'
+       )
+     LIMIT 1`,
+    [locationId, title, visitNumber],
   );
 
-  let schedule = result.rows[0];
+  let schedule = existing.rows[0];
+  if (!schedule) {
+    const linkedHistory = await client.query(
+      `SELECT schedule.id, schedule.type, schedule.customer_id,
+         schedule.class_id, schedule.package_id, schedule.starts_at,
+         schedule.deleted_at
+       FROM schedules schedule
+       JOIN attendances attendance
+         ON attendance.schedule_id = schedule.id
+         AND attendance.customer_id = $2
+       WHERE schedule.gym_location_id = $1
+         AND schedule.description = 'Local integration attendance history'
+         AND schedule.deleted_at IS NULL
+       ORDER BY COALESCE(attendance.checked_in_at, attendance.created_at) DESC
+       LIMIT 1`,
+      [locationId, member.customer_id],
+    );
+    schedule = linkedHistory.rows[0];
+  }
+
   if (schedule) {
     const matchesSeed = schedule.type === type
       && (
         type === 'group_class'
-          ? schedule.class_id === member.class_id
-            && schedule.package_id === (
-              member.class_id ? null : member.package_id
-            )
+          ? member.class_id
+            ? schedule.class_id === member.class_id
+            : schedule.class_id !== null
           : schedule.customer_id === member.customer_id
-            && schedule.package_id === member.package_id
+            && schedule.package_id === packageId
       )
       && !schedule.deleted_at
       && new Date(schedule.starts_at).getTime() <= Date.now();
     if (!matchesSeed) {
-      throw new Error(`Existing local attendance fixture schedule is inconsistent: ${title}`);
+      throw new Error(`Existing integration schedule is inconsistent for ${member.customer_name}.`);
+    }
+    if (schedule.title !== title && (type !== 'group_class' || schedule.class_id === classId)) {
+      await client.query(
+        `UPDATE schedules
+         SET title = $1, updated_at = NOW()
+         WHERE id = $2`,
+        [title, schedule.id],
+      );
     }
   } else {
     const inserted = await client.query(
@@ -239,48 +379,21 @@ const ensureSchedule = async ({
          title, description, type, customer_id, trainer_name, starts_at, ends_at,
          status, created_by, class_id, package_id, trainer_id, gym_location_id
        )
-       SELECT $1, 'Local attendance fixture', $2, $3, $4,
+       SELECT $1, 'Local integration attendance history', $2, $3, $4,
          (
            (
-             (NOW() AT TIME ZONE 'Asia/Jakarta')::date
-             - CASE
-                 WHEN $5::int = 1
-                   AND (NOW() AT TIME ZONE 'Asia/Jakarta')::time < TIME '08:00'
-                   THEN 1
-                 ELSE $5::int - 1
-               END
-           )
-           + CASE
-               WHEN $5::int = 1
-                 THEN GREATEST(
-                   TIME '06:00',
-                   (NOW() AT TIME ZONE 'Asia/Jakarta')::time - INTERVAL '1 hour'
-                 )
-               ELSE TIME '08:00'
-                 + (($5::int - 2) % 7) * INTERVAL '1 hour'
-             END
-         ) AT TIME ZONE 'Asia/Jakarta',
+             (NOW() AT TIME ZONE 'Asia/Jakarta')::date - $5::int
+             + TIME '08:00'
+             + (($5::int - 1) % 8) * INTERVAL '1 hour'
+           ) AT TIME ZONE 'Asia/Jakarta'
+         ),
          (
            (
-             (NOW() AT TIME ZONE 'Asia/Jakarta')::date
-             - CASE
-                 WHEN $5::int = 1
-                   AND (NOW() AT TIME ZONE 'Asia/Jakarta')::time < TIME '08:00'
-                   THEN 1
-                 ELSE $5::int - 1
-               END
-           )
-           + CASE
-               WHEN $5::int = 1
-                 THEN GREATEST(
-                   TIME '06:00',
-                   (NOW() AT TIME ZONE 'Asia/Jakarta')::time - INTERVAL '1 hour'
-                 )
-               ELSE TIME '08:00'
-                 + (($5::int - 2) % 7) * INTERVAL '1 hour'
-             END
-           + INTERVAL '1 hour'
-         ) AT TIME ZONE 'Asia/Jakarta',
+             (NOW() AT TIME ZONE 'Asia/Jakarta')::date - $5::int
+             + TIME '09:00'
+             + (($5::int - 1) % 8) * INTERVAL '1 hour'
+           ) AT TIME ZONE 'Asia/Jakarta'
+         ),
          'completed', $6, $7, $8, $9, $10
        RETURNING id, type, customer_id, class_id, package_id, starts_at,
          deleted_at`,
@@ -291,15 +404,15 @@ const ensureSchedule = async ({
         trainer?.name || null,
         visitNumber,
         actorId,
-        type === 'group_class' && member.class_id ? member.class_id : null,
-        member.class_id ? null : member.package_id,
+        classId,
+        packageId,
         trainer?.id || null,
         locationId,
       ],
     );
     schedule = inserted.rows[0];
     if (!schedule || new Date(schedule.starts_at).getTime() > Date.now()) {
-      throw new Error(`Fixture schedule must not be in the future: ${title}`);
+      throw new Error(`Integration history schedule must not be in the future: ${title}`);
     }
   }
 
@@ -311,6 +424,108 @@ const ensureSchedule = async ({
     [schedule.id, member.customer_id],
   );
   return schedule;
+};
+
+const ensureUpcomingSchedules = async ({
+  client,
+  locationId,
+  actorId,
+  trainer,
+  classMaster,
+  members,
+}) => {
+  const eligibleMembers = members.filter(
+    (member) => member.package_type === 'group_class'
+      && (!member.class_id || member.class_id === classMaster.id),
+  );
+  if (!eligibleMembers.length) {
+    throw new Error(`No active group-class members are available in branch ${locationId}.`);
+  }
+
+  for (const slot of [0, 1]) {
+    const startResult = await client.query(
+      `SELECT CASE
+         WHEN $1::int = 0
+           AND (NOW() AT TIME ZONE 'Asia/Jakarta')::time < TIME '20:00'
+           THEN (
+             (NOW() AT TIME ZONE 'Asia/Jakarta')::date + TIME '20:00'
+           ) AT TIME ZONE 'Asia/Jakarta'
+         WHEN $1::int = 0
+           THEN (
+             (NOW() AT TIME ZONE 'Asia/Jakarta')::date + 1 + TIME '08:00'
+           ) AT TIME ZONE 'Asia/Jakarta'
+         WHEN (NOW() AT TIME ZONE 'Asia/Jakarta')::time < TIME '20:00'
+           THEN (
+             (NOW() AT TIME ZONE 'Asia/Jakarta')::date + 1 + TIME '08:00'
+           ) AT TIME ZONE 'Asia/Jakarta'
+         ELSE (
+           (NOW() AT TIME ZONE 'Asia/Jakarta')::date + 2 + TIME '08:00'
+         ) AT TIME ZONE 'Asia/Jakarta'
+       END AS starts_at`,
+      [slot],
+    );
+    const startsAt = startResult.rows[0].starts_at;
+    const existing = await client.query(
+      `SELECT id, class_id, status
+       FROM schedules
+       WHERE gym_location_id = $1
+         AND description = 'Local integration upcoming schedule'
+         AND starts_at = $2`,
+      [locationId, startsAt],
+    );
+    let scheduleId;
+    if (existing.rowCount) {
+      if (
+        existing.rows[0].class_id !== classMaster.id
+        || existing.rows[0].status !== 'scheduled'
+      ) {
+        throw new Error('Existing integration upcoming schedule is inconsistent.');
+      }
+      scheduleId = existing.rows[0].id;
+    } else {
+      const inserted = await client.query(
+        `INSERT INTO schedules (
+           title, description, type, trainer_name, starts_at, ends_at,
+           status, created_by, class_id, trainer_id, gym_location_id
+         )
+         VALUES (
+           $1, 'Local integration upcoming schedule', 'group_class',
+           $2, $3::timestamptz, $3::timestamptz + INTERVAL '1 hour',
+           'scheduled', $4, $5, $6, $7
+         )
+         RETURNING id`,
+        [
+          classMaster.name,
+          trainer?.name || null,
+          startsAt,
+          actorId,
+          classMaster.id,
+          trainer?.id || null,
+          locationId,
+        ],
+      );
+      scheduleId = inserted.rows[0].id;
+    }
+
+    await client.query(
+      `UPDATE schedule_members
+       SET removed_at = NOW()
+       WHERE schedule_id = $1
+         AND removed_at IS NULL
+         AND NOT (customer_id = ANY($2::uuid[]))`,
+      [scheduleId, eligibleMembers.map((member) => member.customer_id)],
+    );
+
+    for (const member of eligibleMembers) {
+      await client.query(
+        `INSERT INTO schedule_members (schedule_id, customer_id)
+         VALUES ($1, $2)
+         ON CONFLICT (schedule_id, customer_id) WHERE removed_at IS NULL
+         DO NOTHING`,
+        [scheduleId, member.customer_id],
+      );
+    }
+  }
 };
 
 const recordVisit = async ({
@@ -370,6 +585,8 @@ const verifySeed = async (client, branchIds) => {
        )
        AND membership.membership_end
          >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+     LEFT JOIN schedule_packages membership_package
+       ON membership_package.id = membership.membership_package_id
      JOIN users actor
        ON actor.id = attendance.recorded_by
        AND actor.is_active = TRUE
@@ -385,14 +602,19 @@ const verifySeed = async (client, branchIds) => {
            AND (
              membership.membership_class_id = schedule.class_id
              OR (
-               schedule.class_id IS NULL
-               AND membership.membership_package_id = schedule.package_id
+               membership.membership_class_id IS NULL
                AND EXISTS (
                  SELECT 1
                  FROM schedule_packages package
                  WHERE package.id = membership.membership_package_id
                    AND package.usage_type = 'group_class'
                )
+             )
+             OR (
+               schedule.class_id IS NULL
+               AND membership.membership_class_id IS NULL
+               AND membership.membership_package_id = schedule.package_id
+               AND membership_package.usage_type = 'group_class'
              )
            )
          )
@@ -425,6 +647,79 @@ const verifySeed = async (client, branchIds) => {
         members: row.members,
         activeRecorders: row.recorders,
         trustedEvents: row.trusted_events,
+      },
+    ]),
+  );
+};
+
+const verifyUpcomingSchedules = async (client, branchIds) => {
+  const result = await client.query(
+    `SELECT location.name,
+       COUNT(DISTINCT schedule.id)::int AS schedules,
+       COUNT(DISTINCT member.id)::int AS eligible_members
+     FROM gym_locations location
+     JOIN schedules schedule
+       ON schedule.gym_location_id = location.id
+       AND schedule.description = 'Local integration upcoming schedule'
+       AND schedule.type = 'group_class'
+       AND schedule.class_id IS NOT NULL
+       AND schedule.status = 'scheduled'
+       AND schedule.deleted_at IS NULL
+       AND schedule.starts_at >= NOW()
+     JOIN schedule_classes class
+       ON class.id = schedule.class_id
+       AND class.archived_at IS NULL
+     JOIN gym_location_classes class_mapping
+       ON class_mapping.class_id = class.id
+       AND class_mapping.gym_location_id = location.id
+       AND class_mapping.is_available = TRUE
+     JOIN schedule_members schedule_member
+       ON schedule_member.schedule_id = schedule.id
+       AND schedule_member.removed_at IS NULL
+     JOIN customers member
+       ON member.id = schedule_member.customer_id
+       AND member.status = 'active'
+     JOIN customer_memberships membership
+       ON membership.customer_id = member.id
+       AND membership.gym_location_id = location.id
+       AND membership.status = 'active'
+       AND (
+         membership.membership_start IS NULL
+         OR membership.membership_start
+           <= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+       )
+       AND membership.membership_end
+         >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+       AND (
+         membership.membership_class_id = schedule.class_id
+         OR (
+           membership.membership_class_id IS NULL
+           AND EXISTS (
+             SELECT 1
+             FROM schedule_packages package
+             WHERE package.id = membership.membership_package_id
+               AND package.usage_type = 'group_class'
+           )
+         )
+       )
+     WHERE location.id = ANY($1::uuid[])
+       AND location.status = 'active'
+     GROUP BY location.name`,
+    [branchIds],
+  );
+
+  for (const location of locations) {
+    const branch = result.rows.find((row) => row.name === location.name);
+    if (!branch || branch.schedules < 2 || branch.eligible_members < 1) {
+      throw new Error(`Upcoming schedule fixture verification failed for ${location.name}.`);
+    }
+  }
+  return Object.fromEntries(
+    result.rows.map((row) => [
+      row.name,
+      {
+        upcomingSchedules: row.schedules,
+        eligibleMembers: row.eligible_members,
       },
     ]),
   );
@@ -493,22 +788,30 @@ const run = async () => {
     const runDate = (await client.query(
       `SELECT (NOW() AT TIME ZONE 'Asia/Jakarta')::date::text AS run_date`,
     )).rows[0].run_date;
-    const branchIds = [];
+    const branchResult = await client.query(
+      `SELECT id, name
+       FROM gym_locations
+       WHERE status = 'active' AND name = ANY($1::text[])`,
+      [locations.map((location) => location.name)],
+    );
+    if (branchResult.rowCount !== locations.length) {
+      throw new Error('Expected all three configured integration branches to be active.');
+    }
+    const branchIds = branchResult.rows.map((location) => location.id);
+    const branchIdByName = Object.fromEntries(
+      branchResult.rows.map((location) => [location.name, location.id]),
+    );
+    const normalizedLegacySchedules = await normalizeLegacyAttendanceFixtures(
+      client,
+      branchIds,
+    );
     const insertedCounts = {};
 
     for (const location of locations) {
-      const branchResult = await client.query(
-        `SELECT id FROM gym_locations
-         WHERE name = $1 AND status = 'active'`,
-        [location.name],
-      );
-      if (branchResult.rowCount !== 1) {
-        throw new Error(`Expected one active branch for ${location.name}.`);
-      }
-      const locationId = branchResult.rows[0].id;
-      branchIds.push(locationId);
+      const locationId = branchIdByName[location.name];
       const members = await getActiveMembers(client, locationId);
       const trainer = await getAvailableTrainer(client, locationId);
+      const defaultClass = await getAvailableClass(client, locationId);
       let inserted = 0;
 
       for (const [index, member] of members.entries()) {
@@ -518,8 +821,7 @@ const run = async () => {
           locationId,
           actorId: actor.id,
           member,
-          branchKey: location.key,
-          runDate,
+          defaultClass,
           visitNumber,
           trainer,
         });
@@ -533,10 +835,19 @@ const run = async () => {
           inserted += 1;
         }
       }
+      await ensureUpcomingSchedules({
+        client,
+        locationId,
+        actorId: actor.id,
+        trainer,
+        classMaster: defaultClass,
+        members,
+      });
       insertedCounts[location.name] = inserted;
     }
 
     const counts = await verifySeed(client, branchIds);
+    const upcomingSchedules = await verifyUpcomingSchedules(client, branchIds);
     await finishFixtureBatch(client, batchId);
     await client.query('COMMIT');
     transactionOpen = false;
@@ -547,8 +858,10 @@ const run = async () => {
       serverPort: target.server_port,
       runDate,
       recorderRole: actor.role,
+      normalizedLegacySchedules,
       insertedVisits: insertedCounts,
       verified: counts,
+      upcomingSchedules,
     }, null, 2));
   } catch (error) {
     if (transactionOpen) await client.query('ROLLBACK');

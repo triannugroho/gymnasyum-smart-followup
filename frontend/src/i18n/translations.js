@@ -446,7 +446,6 @@ const en = {
   'Waktu Kunjungan': 'Visit time',
   'Dicatat Oleh': 'Recorded by',
   'Status kehadiran': 'Attendance status',
-  'Event head terpercaya': 'Trusted event head',
   'Ubah status': 'Change status',
   'Simpan status': 'Save status',
   'Koreksi status': 'Correct status',
