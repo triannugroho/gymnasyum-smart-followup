@@ -23,10 +23,12 @@ function CustomerDashboard() {
   const [locationError, setLocationError] = useState('');
   const [selectedLocationId, setSelectedLocationId] = useState('');
   const [membershipOptions, setMembershipOptions] = useState([]);
+  const [trainers, setTrainers] = useState([]);
   const [membershipOptionsLocationId, setMembershipOptionsLocationId] = useState('');
   const [optionsError, setOptionsError] = useState('');
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [selectedPackage, setSelectedPackage] = useState(null);
+  const [selectedTrainer, setSelectedTrainer] = useState(null);
   const [isSubmittingRequest, setIsSubmittingRequest] = useState(false);
   const [requestError, setRequestError] = useState('');
   const [requestMessage, setRequestMessage] = useState('');
@@ -43,10 +45,6 @@ function CustomerDashboard() {
           setDashboard(dashboardResult.dashboard);
           setMemberships(membershipResult.memberships || []);
           setSchedules(scheduleResult.schedules || []);
-          setIsPickerOpen(
-            !(membershipResult.memberships || [])
-              .some((membership) => membership.isCurrent),
-          );
           setErrorMessage('');
         }
       })
@@ -96,6 +94,7 @@ function CustomerDashboard() {
       .then((data) => {
         if (active) {
           setMembershipOptions(data.options?.packages || []);
+          setTrainers(data.options?.trainers || []);
           setMembershipOptionsLocationId(selectedLocationId);
         }
       })
@@ -117,7 +116,9 @@ function CustomerDashboard() {
   const handleLocationSelection = (locationId) => {
     setSelectedLocationId(locationId);
     setSelectedPackage(null);
+    setSelectedTrainer(null);
     setMembershipOptions([]);
+    setTrainers([]);
     setMembershipOptionsLocationId('');
     setOptionsError('');
     setRequestError('');
@@ -125,7 +126,7 @@ function CustomerDashboard() {
   };
 
   const handleMembershipRequest = async () => {
-    if (!selectedPackage || !selectedLocationId) return;
+    if (!selectedPackage || !selectedTrainer || !selectedLocationId) return;
     setIsSubmittingRequest(true);
     setRequestError('');
     setRequestMessage('');
@@ -133,6 +134,7 @@ function CustomerDashboard() {
       const data = await createCustomerPortalMembershipRequest({
         location_id: selectedLocationId,
         package_id: selectedPackage.id,
+        trainer_id: selectedTrainer.id,
       });
       const location = locations.find((item) => item.id === selectedLocationId);
       setDashboard((current) => ({
@@ -141,11 +143,15 @@ function CustomerDashboard() {
           ...data.request,
           locationName: location?.name || '',
           packageName: selectedPackage.name,
+          trainerId: selectedTrainer.id,
+          trainerName: selectedTrainer.name,
+          trainerSpecialization: selectedTrainer.specialization,
         },
       }));
       setRequestMessage(t('Pengajuan terkirim dan menunggu tindak lanjut SPV.'));
       setIsPickerOpen(false);
       setSelectedPackage(null);
+      setSelectedTrainer(null);
     } catch (error) {
       setRequestError(error.message);
     } finally {
@@ -249,6 +255,14 @@ function CustomerDashboard() {
                   {' · '}
                   {dashboard.membershipRequest.locationName}
                 </span>
+                {dashboard.membershipRequest.trainerName && (
+                  <span>
+                    {t('Trainer')}: {dashboard.membershipRequest.trainerName}
+                    {dashboard.membershipRequest.trainerSpecialization
+                      ? ` · ${dashboard.membershipRequest.trainerSpecialization}`
+                      : ''}
+                  </span>
+                )}
               </div>
             )}
             {requestMessage && <p className="customer-dashboard__notice" role="status">{requestMessage}</p>}
@@ -258,7 +272,9 @@ function CustomerDashboard() {
                 className="customer-dashboard__primary-button"
                 type="button"
                 onClick={() => {
-                  setIsPickerOpen((current) => !current);
+                  setSelectedPackage(null);
+                  setSelectedTrainer(null);
+                  setIsPickerOpen(true);
                   setRequestError('');
                   setRequestMessage('');
                   setOptionsError('');
@@ -273,68 +289,6 @@ function CustomerDashboard() {
                 <span>{t('Satu pengajuan membership Anda sedang menunggu tindak lanjut.')}</span>
               )}
             </div>
-            {isPickerOpen && (
-              <div className="customer-dashboard__membership-picker">
-                <div className="customer-dashboard__section-heading">
-                  <h3>{t('Pilih cabang dan paket')}</h3>
-                  <p>{t('Pilih cabang aktif untuk melihat paket membership yang tersedia.')}</p>
-                </div>
-                {locationsLoading && <p role="status">{t('Memuat cabang aktif...')}</p>}
-                {locationError && <p className="customer-dashboard__notice customer-dashboard__notice--error" role="alert">{t(locationError)}</p>}
-                {!locationsLoading && !locationError && (
-                  <>
-                    {locations.length ? (
-                      <div className="customer-dashboard__location-options" aria-label={t('Pilih cabang')}>
-                        {locations.map((location) => (
-                          <button
-                            key={location.id}
-                            className={`customer-dashboard__location-option ${
-                              selectedLocationId === location.id ? 'is-selected' : ''
-                            }`}
-                            type="button"
-                            aria-pressed={selectedLocationId === location.id}
-                            onClick={() => handleLocationSelection(location.id)}
-                          >
-                            {location.name}
-                          </button>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="customer-dashboard__empty-state">{t('Belum ada cabang aktif.')}</p>
-                    )}
-                    {optionsLoading && <p role="status">{t('Memuat paket membership...')}</p>}
-                    {optionsError && <p className="customer-dashboard__notice customer-dashboard__notice--error" role="alert">{t(optionsError)}</p>}
-                    {!optionsLoading && !optionsError && selectedLocationId && (
-                      membershipOptions.length ? (
-                        <div className="customer-dashboard__package-options">
-                          {membershipOptions.map((packageOption) => (
-                            <article className="customer-dashboard__package-card" key={packageOption.id}>
-                              <div>
-                                <h4>{packageOption.name}</h4>
-                                {packageOption.sessionQuota !== null
-                                  && packageOption.sessionQuota !== undefined && (
-                                    <p>{formatNumber(packageOption.sessionQuota)} {t('sesi')}</p>
-                                  )}
-                              </div>
-                              <button
-                                className="customer-dashboard__secondary-button"
-                                type="button"
-                                onClick={() => setSelectedPackage(packageOption)}
-                                disabled={hasPendingRequest}
-                              >
-                                {t('Pilih paket')}
-                              </button>
-                            </article>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="customer-dashboard__empty-state">{t('Belum ada paket aktif untuk cabang ini.')}</p>
-                      )
-                    )}
-                  </>
-                )}
-              </div>
-            )}
           </section>
 
           <section className="customer-dashboard__section" aria-labelledby="customer-schedules-title">
@@ -383,29 +337,151 @@ function CustomerDashboard() {
         </div>
       )}
       <Modal
-        open={Boolean(selectedPackage)}
-        title={t('Konfirmasi paket membership')}
-        onClose={() => setSelectedPackage(null)}
+        open={isPickerOpen}
+        title={t('Pilih membership dan trainer')}
+        onClose={() => setIsPickerOpen(false)}
         closeDisabled={isSubmittingRequest}
+        size="large"
+        className="customer-dashboard__membership-modal"
         actions={(
           <button
             className="customer-dashboard__primary-button"
             type="button"
             onClick={handleMembershipRequest}
-            disabled={isSubmittingRequest || hasPendingRequest}
+            disabled={
+              isSubmittingRequest
+              || hasPendingRequest
+              || !selectedPackage
+              || !selectedTrainer
+            }
           >
-            {isSubmittingRequest ? t('Mengirim pengajuan...') : t('Konfirmasi pilihan')}
+            {isSubmittingRequest ? t('Mengirim pengajuan...') : t('Konfirmasi pengajuan')}
           </button>
         )}
       >
-        {selectedPackage && (
-          <div className="customer-dashboard__confirmation">
-            <p>{t('Anda akan mengajukan paket berikut ke SPV cabang untuk ditindaklanjuti.')}</p>
-            <strong>{selectedPackage.name}</strong>
-            <span>{locations.find((location) => location.id === selectedLocationId)?.name}</span>
-            <small>{t('Pengajuan ini bukan pembayaran dan belum mengaktifkan membership.')}</small>
+        <div className="customer-dashboard__membership-picker">
+          <div className="customer-dashboard__section-heading">
+            <h3>{t('Pilih cabang dan paket')}</h3>
+            <p>{t('Pilih cabang aktif untuk melihat paket dan trainer yang tersedia.')}</p>
           </div>
-        )}
+          {locationsLoading && <p role="status">{t('Memuat cabang aktif...')}</p>}
+          {locationError && (
+            <p className="customer-dashboard__notice customer-dashboard__notice--error" role="alert">
+              {t(locationError)}
+            </p>
+          )}
+          {!locationsLoading && !locationError && (
+            <>
+              {locations.length ? (
+                <div className="customer-dashboard__location-options" aria-label={t('Pilih cabang')}>
+                  {locations.map((location) => (
+                    <button
+                      key={location.id}
+                      className={`customer-dashboard__location-option ${
+                        selectedLocationId === location.id ? 'is-selected' : ''
+                      }`}
+                      type="button"
+                      aria-pressed={selectedLocationId === location.id}
+                      onClick={() => handleLocationSelection(location.id)}
+                    >
+                      {location.name}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="customer-dashboard__empty-state">{t('Belum ada cabang aktif.')}</p>
+              )}
+              {optionsLoading && <p role="status">{t('Memuat paket membership dan trainer...')}</p>}
+              {optionsError && (
+                <p className="customer-dashboard__notice customer-dashboard__notice--error" role="alert">
+                  {t(optionsError)}
+                </p>
+              )}
+              {!optionsLoading && !optionsError && selectedLocationId && (
+                membershipOptions.length ? (
+                  <div className="customer-dashboard__package-options">
+                    {membershipOptions.map((packageOption) => (
+                      <button
+                        className={`customer-dashboard__package-card ${
+                          selectedPackage?.id === packageOption.id ? 'is-selected' : ''
+                        }`}
+                        key={packageOption.id}
+                        type="button"
+                        aria-pressed={selectedPackage?.id === packageOption.id}
+                        onClick={() => {
+                          setSelectedPackage(packageOption);
+                          setSelectedTrainer(null);
+                          setRequestError('');
+                        }}
+                      >
+                        <span>
+                          <strong>{packageOption.name}</strong>
+                          {packageOption.sessionQuota !== null
+                            && packageOption.sessionQuota !== undefined && (
+                              <small>{formatNumber(packageOption.sessionQuota)} {t('sesi')}</small>
+                            )}
+                        </span>
+                        <span>{t(selectedPackage?.id === packageOption.id ? 'Dipilih' : 'Pilih paket')}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="customer-dashboard__empty-state">{t('Belum ada paket aktif untuk cabang ini.')}</p>
+                )
+              )}
+              {selectedPackage && !optionsLoading && !optionsError && (
+                <section className="customer-dashboard__trainer-selection" aria-labelledby="customer-trainers-title">
+                  <div>
+                    <h3 id="customer-trainers-title">{t('Pilih trainer')}</h3>
+                    <p>{t('Trainer aktif di cabang dan paket pilihan Anda.')}</p>
+                  </div>
+                  {trainers.length ? (
+                    <div className="customer-dashboard__trainer-options">
+                      {trainers.map((trainer) => (
+                        <button
+                          className={`customer-dashboard__trainer-card ${
+                            selectedTrainer?.id === trainer.id ? 'is-selected' : ''
+                          }`}
+                          key={trainer.id}
+                          type="button"
+                          aria-pressed={selectedTrainer?.id === trainer.id}
+                          onClick={() => {
+                            setSelectedTrainer(trainer);
+                            setRequestError('');
+                          }}
+                        >
+                          <strong>{trainer.name}</strong>
+                          <span>{trainer.specialization || t('Spesialisasi belum dicantumkan')}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="customer-dashboard__empty-state">{t('Belum ada trainer aktif untuk cabang ini.')}</p>
+                  )}
+                </section>
+              )}
+              {selectedPackage && selectedTrainer && (
+                <div className="customer-dashboard__confirmation">
+                  <p>{t('Anda akan mengajukan paket berikut ke SPV cabang untuk ditindaklanjuti.')}</p>
+                  <strong>{selectedPackage.name}</strong>
+                  <span>{locations.find((location) => location.id === selectedLocationId)?.name}</span>
+                  <span>
+                    {selectedTrainer.name}
+                    {selectedTrainer.specialization
+                      ? ` · ${selectedTrainer.specialization}`
+                      : ''}
+                  </span>
+                  <small>{t('Pengajuan ini bukan pembayaran dan belum mengaktifkan membership.')}</small>
+                </div>
+              )}
+              {requestError && (
+                <p className="customer-dashboard__notice customer-dashboard__notice--error" role="alert">
+                  {t(requestError)}
+                </p>
+              )}
+            </>
+          )}
+        </div>
       </Modal>
     </section>
   );

@@ -111,6 +111,7 @@ export const membershipOptionsQuerySchema = Joi.object({
 export const createMembershipRequestSchema = Joi.object({
   location_id: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).required(),
   package_id: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).required(),
+  trainer_id: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).required(),
 });
 
 export const membershipRequestIdSchema = Joi.object({

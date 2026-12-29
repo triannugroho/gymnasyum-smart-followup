@@ -543,6 +543,14 @@ function SPVFollowUps({
                   <strong>{request.customerName}</strong>
                   <span>{request.phone}</span>
                   <span>{request.packageName}</span>
+                  {request.trainerName && (
+                    <span>
+                      {t('Trainer')}: {request.trainerName}
+                      {request.trainerSpecialization
+                        ? ` · ${request.trainerSpecialization}`
+                        : ''}
+                    </span>
+                  )}
                   <small>
                     {request.locationName}
                     {' · '}

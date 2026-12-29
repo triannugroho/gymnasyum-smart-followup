@@ -271,8 +271,19 @@
   background: var(--bg-secondary);
 }
 
-.customer-dashboard__membership-picker h3,
-.customer-dashboard__package-card h4 {
+.customer-dashboard__membership-modal .app-modal__body {
+  padding: clamp(14px, 2.5vw, 24px);
+}
+
+.customer-dashboard__membership-modal .app-modal__footer {
+  flex-wrap: wrap;
+}
+
+.customer-dashboard__membership-modal .app-modal__actions {
+  margin-left: auto;
+}
+
+.customer-dashboard__membership-picker h3 {
   margin: 0;
 }
 
@@ -300,6 +311,7 @@
 
 .customer-dashboard__package-card {
   display: flex;
+  width: 100%;
   min-width: 0;
   align-items: center;
   justify-content: space-between;
@@ -308,19 +320,91 @@
   border: 1px solid var(--border-color);
   border-radius: 11px;
   background: var(--bg-card);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-.customer-dashboard__package-card > div {
+.customer-dashboard__package-card > span:first-child {
+  display: grid;
   min-width: 0;
+  gap: 5px;
 }
 
-.customer-dashboard__package-card h4 {
+.customer-dashboard__package-card strong {
   color: var(--text-primary);
   overflow-wrap: anywhere;
 }
 
-.customer-dashboard__package-card p {
-  margin-top: 5px;
+.customer-dashboard__package-card small {
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+}
+
+.customer-dashboard__package-card > span:last-child {
+  flex: 0 0 auto;
+  color: var(--accent-ink);
+  font-size: var(--gym-font-caption);
+  font-weight: 700;
+}
+
+.customer-dashboard__package-card:hover,
+.customer-dashboard__trainer-card:hover {
+  border-color: var(--accent-color);
+  background: var(--bg-hover);
+}
+
+.customer-dashboard__package-card.is-selected,
+.customer-dashboard__trainer-card.is-selected {
+  border-color: var(--accent-color);
+  background: color-mix(in srgb, var(--accent-color) 16%, var(--bg-card));
+}
+
+.customer-dashboard__package-card:focus-visible,
+.customer-dashboard__trainer-card:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+
+.customer-dashboard__trainer-selection {
+  display: grid;
+  gap: 10px;
+}
+
+.customer-dashboard__trainer-selection h3 {
+  margin: 0;
+  color: var(--text-primary);
+}
+
+.customer-dashboard__trainer-selection p {
+  margin: 5px 0 0;
+  color: var(--text-secondary);
+}
+
+.customer-dashboard__trainer-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 10px;
+}
+
+.customer-dashboard__trainer-card {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 11px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.customer-dashboard__trainer-card span {
   color: var(--text-secondary);
   font-size: var(--gym-font-caption);
 }
@@ -385,8 +469,20 @@
     flex-direction: column;
   }
 
-  .customer-dashboard__package-card button,
   .customer-dashboard__membership-actions button {
+    width: 100%;
+  }
+
+  .customer-dashboard__package-card > span:last-child {
+    align-self: flex-start;
+  }
+
+  .customer-dashboard__membership-modal .app-modal__actions {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .customer-dashboard__membership-modal .app-modal__actions button {
     width: 100%;
   }
 }

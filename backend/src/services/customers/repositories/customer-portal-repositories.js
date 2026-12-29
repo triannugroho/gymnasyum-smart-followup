@@ -122,38 +122,55 @@ const findPortalCustomerByUserId = async (userId) => {
 };
 
 const findMembershipOptionsByLocationId = async (locationId) => {
-  const result = await pool.query(
-    `SELECT location.id AS "locationId",
-       location.name AS "locationName",
-       package.id AS "packageId",
-       package.name AS "packageName",
-       package.usage_type AS "usageType",
-       package.session_quota AS "sessionQuota"
-     FROM gym_locations location
-     LEFT JOIN gym_location_packages mapping
-       ON mapping.gym_location_id = location.id
-       AND mapping.is_available = TRUE
-     LEFT JOIN schedule_packages package
-       ON package.id = mapping.package_id
-       AND package.archived_at IS NULL
-     WHERE location.id = $1
-       AND location.status = 'active'
-     ORDER BY package.name NULLS LAST`,
+  const locationResult = await pool.query(
+    `SELECT id AS "locationId", name AS "locationName"
+     FROM gym_locations
+     WHERE id = $1 AND status = 'active'`,
     [locationId],
   );
-  if (!result.rowCount) return null;
-  const [first] = result.rows;
+  if (!locationResult.rowCount) return null;
+
+  const [packageResult, trainerResult] = await Promise.all([
+    pool.query(
+      `SELECT package.id AS "packageId",
+         package.name AS "packageName",
+         package.usage_type AS "usageType",
+         package.session_quota AS "sessionQuota"
+       FROM gym_location_packages mapping
+       JOIN schedule_packages package
+        ON package.id = mapping.package_id
+        AND package.archived_at IS NULL
+       WHERE mapping.gym_location_id = $1
+        AND mapping.is_available = TRUE
+       ORDER BY package.name`,
+      [locationId],
+    ),
+    pool.query(
+      `SELECT trainer.id, trainer.name, trainer.specialization
+       FROM gym_location_trainers mapping
+       JOIN schedule_trainers trainer
+         ON trainer.id = mapping.trainer_id
+         AND trainer.is_active = TRUE
+         AND trainer.archived_at IS NULL
+       WHERE mapping.gym_location_id = $1
+         AND mapping.is_available = TRUE
+       ORDER BY trainer.name, trainer.id`,
+      [locationId],
+    ),
+  ]);
   return {
-    locationId: first.locationId,
-    locationName: first.locationName,
-    packages: result.rows
-      .filter((row) => row.packageId)
-      .map((row) => ({
-        id: row.packageId,
-        name: row.packageName,
-        usageType: row.usageType,
-        sessionQuota: row.sessionQuota,
-      })),
+    ...locationResult.rows[0],
+    packages: packageResult.rows.map((row) => ({
+      id: row.packageId,
+      name: row.packageName,
+      usageType: row.usageType,
+      sessionQuota: row.sessionQuota,
+    })),
+    trainers: trainerResult.rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      specialization: row.specialization,
+    })),
   };
 };
 
@@ -161,6 +178,7 @@ const createMembershipRequest = async ({
   userId,
   locationId,
   packageId,
+  trainerId,
 }) => {
   const client = await pool.connect();
   try {
@@ -177,18 +195,27 @@ const createMembershipRequest = async ({
     }
 
     const optionResult = await client.query(
-      `SELECT location.id, package.id AS package_id
+      `SELECT location.id, package.id AS package_id,
+         trainer.id AS trainer_id
        FROM gym_locations location
-       JOIN gym_location_packages mapping
-         ON mapping.gym_location_id = location.id
-         AND mapping.is_available = TRUE
+       JOIN gym_location_packages package_mapping
+         ON package_mapping.gym_location_id = location.id
+         AND package_mapping.is_available = TRUE
        JOIN schedule_packages package
-         ON package.id = mapping.package_id
+         ON package.id = package_mapping.package_id
          AND package.archived_at IS NULL
+       JOIN gym_location_trainers trainer_mapping
+         ON trainer_mapping.gym_location_id = location.id
+         AND trainer_mapping.is_available = TRUE
+       JOIN schedule_trainers trainer
+         ON trainer.id = trainer_mapping.trainer_id
+         AND trainer.is_active = TRUE
+         AND trainer.archived_at IS NULL
        WHERE location.id = $1
          AND location.status = 'active'
-         AND package.id = $2`,
-      [locationId, packageId],
+         AND package.id = $2
+         AND trainer.id = $3`,
+      [locationId, packageId, trainerId],
     );
     if (!optionResult.rowCount) {
       await client.query('ROLLBACK');
@@ -209,12 +236,12 @@ const createMembershipRequest = async ({
 
     const requestResult = await client.query(
       `INSERT INTO customer_membership_requests
-         (customer_id, gym_location_id, package_id)
-       VALUES ($1, $2, $3)
+         (customer_id, gym_location_id, package_id, trainer_id)
+       VALUES ($1, $2, $3, $4)
        RETURNING id, customer_id AS "customerId",
          gym_location_id AS "locationId", package_id AS "packageId",
-         status, created_at AS "createdAt"`,
-      [customerResult.rows[0].id, locationId, packageId],
+         trainer_id AS "trainerId", status, created_at AS "createdAt"`,
+      [customerResult.rows[0].id, locationId, packageId, trainerId],
     );
     await client.query('COMMIT');
     return { request: requestResult.rows[0] };
@@ -233,11 +260,14 @@ const findPendingMembershipRequestsByLocationId = async (locationId) => {
        customer.name AS "customerName",
        customer.phone,
        package.name AS "packageName",
+       trainer.name AS "trainerName",
+       trainer.specialization AS "trainerSpecialization",
        location.name AS "locationName",
        request.created_at AS "createdAt"
      FROM customer_membership_requests request
      JOIN customers customer ON customer.id = request.customer_id
      JOIN schedule_packages package ON package.id = request.package_id
+     LEFT JOIN schedule_trainers trainer ON trainer.id = request.trainer_id
      JOIN gym_locations location ON location.id = request.gym_location_id
      WHERE request.gym_location_id = $1
        AND request.status = 'pending'
@@ -387,11 +417,15 @@ const findPortalDashboardByUserId = async (userId) => {
            'locationId', location.id,
            'locationName', location.name,
            'packageId', package.id,
-           'packageName', package.name
+           'packageName', package.name,
+           'trainerId', trainer.id,
+           'trainerName', trainer.name,
+           'trainerSpecialization', trainer.specialization
          )
          FROM customer_membership_requests request
          JOIN gym_locations location ON location.id = request.gym_location_id
          JOIN schedule_packages package ON package.id = request.package_id
+         LEFT JOIN schedule_trainers trainer ON trainer.id = request.trainer_id
          WHERE request.customer_id = linked_customer.id
          ORDER BY request.created_at DESC, request.id DESC
          LIMIT 1

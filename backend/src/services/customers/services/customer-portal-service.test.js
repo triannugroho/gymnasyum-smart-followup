@@ -4,9 +4,26 @@ import {
   createCustomerPortalService,
   CustomerPortalError,
 } from './customer-portal-service.js';
+import { createMembershipRequestSchema } from '../validator/schema.js';
 
 const customerUser = { id: 'user-1', role: 'customer' };
 const spvUser = { id: 'spv-1', role: 'spv' };
+
+test('membership request validation requires a trainer UUID', () => {
+  const selection = {
+    location_id: '550e8400-e29b-41d4-a716-446655440000',
+    package_id: '550e8400-e29b-41d4-a716-446655440001',
+  };
+
+  assert.ok(createMembershipRequestSchema.validate(selection).error);
+  assert.equal(
+    createMembershipRequestSchema.validate({
+      ...selection,
+      trainer_id: '550e8400-e29b-41d4-a716-446655440002',
+    }).error,
+    undefined,
+  );
+});
 
 const createRepository = (overrides = {}) => ({
   findPortalCustomerByUserId: async () => ({ id: 'customer-1' }),
@@ -14,6 +31,7 @@ const createRepository = (overrides = {}) => ({
     locationId: 'location-1',
     locationName: 'Gymnasium Bintaro',
     packages: [{ id: 'package-1', name: 'Paket 8 Sesi' }],
+    trainers: [{ id: 'trainer-1', name: 'Andi Wibowo', specialization: 'Strength training' }],
   }),
   createMembershipRequest: async () => ({
     request: { id: 'request-1', status: 'pending' },
@@ -47,6 +65,7 @@ test('customer membership catalog returns only the selected branch options', asy
           locationId,
           locationName: 'Gymnasium Kemang',
           packages: [{ id: 'package-2', name: 'Paket 12 Sesi' }],
+          trainers: [{ id: 'trainer-2', name: 'Rani Putri', specialization: 'Mobility' }],
         };
       },
     }),
@@ -59,9 +78,12 @@ test('customer membership catalog returns only the selected branch options', asy
   assert.deepEqual(options.packages, [
     { id: 'package-2', name: 'Paket 12 Sesi' },
   ]);
+  assert.deepEqual(options.trainers, [
+    { id: 'trainer-2', name: 'Rani Putri', specialization: 'Mobility' },
+  ]);
 });
 
-test('customer membership requests use the authenticated customer and chosen branch/package', async () => {
+test('customer membership requests use the authenticated customer and chosen options', async () => {
   let received;
   const repository = createRepository({
     createMembershipRequest: async (request) => {
@@ -74,12 +96,14 @@ test('customer membership requests use the authenticated customer and chosen bra
   const result = await service.createMembershipRequest(customerUser, {
     locationId: 'location-1',
     packageId: 'package-1',
+    trainerId: 'trainer-1',
   });
 
   assert.deepEqual(received, {
     userId: 'user-1',
     locationId: 'location-1',
     packageId: 'package-1',
+    trainerId: 'trainer-1',
   });
   assert.equal(result.status, 'pending');
 });
@@ -95,6 +119,7 @@ test('customer cannot submit a package that is not active in the selected branch
     service.createMembershipRequest(customerUser, {
       locationId: 'location-2',
       packageId: 'package-1',
+      trainerId: 'trainer-1',
     }),
     (error) => error instanceof CustomerPortalError && error.statusCode === 400,
   );
@@ -111,6 +136,7 @@ test('a customer can have only one pending membership request', async () => {
     service.createMembershipRequest(customerUser, {
       locationId: 'location-1',
       packageId: 'package-1',
+      trainerId: 'trainer-1',
     }),
     (error) => error instanceof CustomerPortalError && error.statusCode === 409,
   );
@@ -160,6 +186,7 @@ test('membership request endpoints reject unrelated roles', async () => {
     service.createMembershipRequest({ id: 'admin-1', role: 'admin' }, {
       locationId: 'location-1',
       packageId: 'package-1',
+      trainerId: 'trainer-1',
     }),
     (error) => error instanceof CustomerPortalError && error.statusCode === 403,
   );
@@ -180,6 +207,9 @@ test('customer dashboard includes the latest membership request status', async (
           locationName: 'Gymnasium Bintaro',
           packageId: 'package-1',
           packageName: 'Paket 8 Sesi',
+          trainerId: 'trainer-1',
+          trainerName: 'Andi Wibowo',
+          trainerSpecialization: 'Strength training',
           createdAt: '2026-01-01T00:00:00.000Z',
         },
       }),
@@ -191,4 +221,9 @@ test('customer dashboard includes the latest membership request status', async (
   assert.equal(dashboard.membershipRequest.status, 'pending');
   assert.equal(dashboard.membershipRequest.locationName, 'Gymnasium Bintaro');
   assert.equal(dashboard.membershipRequest.packageName, 'Paket 8 Sesi');
+  assert.equal(dashboard.membershipRequest.trainerName, 'Andi Wibowo');
+  assert.equal(
+    dashboard.membershipRequest.trainerSpecialization,
+    'Strength training',
+  );
 });

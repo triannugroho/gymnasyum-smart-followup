@@ -176,6 +176,9 @@ const serializeDashboard = (dashboard) => {
         locationName: request.locationName,
         packageId: request.packageId,
         packageName: request.packageName,
+        trainerId: request.trainerId,
+        trainerName: request.trainerName,
+        trainerSpecialization: request.trainerSpecialization,
       }
       : null,
   };
@@ -358,7 +361,7 @@ const createCustomerPortalService = ({
       return options;
     },
 
-    async createMembershipRequest(user, { locationId, packageId }) {
+    async createMembershipRequest(user, { locationId, packageId, trainerId }) {
       requireRole(user, 'customer');
       await requireLinkedCustomer(user.id);
       const customerRepository = await getRepository();
@@ -366,13 +369,14 @@ const createCustomerPortalService = ({
         userId: user.id,
         locationId,
         packageId,
+        trainerId,
       });
       if (result.customerNotFound) {
         throw new CustomerPortalError(UNLINKED_ERROR, 404);
       }
       if (result.invalidOption) {
         throw new CustomerPortalError(
-          'Paket tidak aktif atau tidak tersedia di cabang yang dipilih.',
+          'Paket atau trainer tidak aktif atau tidak tersedia di cabang yang dipilih.',
           400,
         );
       }

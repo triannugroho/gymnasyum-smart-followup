@@ -18,6 +18,7 @@
     "test:portal:bootstrap": "node src/services/customers/services/portal-it-bootstrap.js",
     "demo:local:provision": "node scripts/provision-local-demo-logins.js",
     "seed:customer-portal:local": "node src/seeds/seed-customer-portal-accounts.js",
+    "seed:membership-trainers:local": "node src/seeds/seed-local-membership-trainers.js --confirm-local-gymnasyum-db",
     "seed:followup-recommendations:local": "node src/seeds/seed-local-followup-recommendations.js",
     "seed:admin-mappings:local": "node src/seeds/seed-local-admin-mapping-fixtures.js",
     "reset:admin-mappings:local": "node src/seeds/seed-local-admin-mapping-fixtures.js --reset",

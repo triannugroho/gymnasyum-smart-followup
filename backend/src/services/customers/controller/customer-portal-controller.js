@@ -67,6 +67,7 @@ const createPortalMembershipRequest = handle(
   (req) => CustomerPortalService.createMembershipRequest(req.user, {
     locationId: req.validated.location_id,
     packageId: req.validated.package_id,
+    trainerId: req.validated.trainer_id,
   }),
   'Pengajuan membership berhasil dikirim ke SPV cabang.',
   'request',
