@@ -130,7 +130,6 @@ function Profile({
     email: currentUser?.email || '',
     role: currentUser?.role || '',
     whatsappNumber: currentUser?.whatsapp_number || '',
-    gymLocationName: currentUser?.gym_location_name || '',
   });
   const savedProfileRef = useRef(profile);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
@@ -330,7 +329,6 @@ function Profile({
         email: user.email,
         role: user.role,
         whatsappNumber: user.whatsapp_number || '',
-        gymLocationName: user.gym_location_name || '',
       };
       savedProfileRef.current = savedProfile;
       setProfile(savedProfile);
@@ -565,14 +563,6 @@ function Profile({
                 required
               />
             </div>
-            <div className="profile-field">
-              <label htmlFor="profile-location">{t('Cabang Utama')}</label>
-              <input
-                id="profile-location"
-                value={profile.gymLocationName || t('Belum ditetapkan')}
-                readOnly
-              />
-            </div>
           </>
         )}
         <div className="profile-field">
@@ -698,7 +688,6 @@ function Profile({
               {currentUser?.role === 'customer' && (
                 <>
                   <div><dt>{t('Nomor WhatsApp')}</dt><dd>{profile.whatsappNumber || '—'}</dd></div>
-                  <div><dt>{t('Cabang Utama')}</dt><dd>{profile.gymLocationName || t('Belum ditetapkan')}</dd></div>
                 </>
               )}
             </dl>
