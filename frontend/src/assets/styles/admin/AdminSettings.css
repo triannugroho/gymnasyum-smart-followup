@@ -495,35 +495,108 @@
 
 .location-master-availability {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
   margin-top: 20px;
 }
 
-.location-master-archive-toggle {
+.location-master-tabs {
   display: flex;
-  grid-column: 1 / -1;
-  align-items: center;
-  gap: 9px;
-  color: var(--text-primary);
-  font-size: var(--gym-font-body);
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 1px 6px;
+  border-bottom: 1px solid var(--border-color);
 }
 
-.location-master-archive-toggle input {
-  accent-color: var(--accent-color);
+.location-master-tab {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 9px;
+  min-height: 40px;
+  padding: 0 13px;
+  color: var(--text-secondary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: var(--gym-radius-sm);
+  font: inherit;
+  font-size: var(--gym-font-body);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.location-master-tab:hover,
+.location-master-tab.active {
+  color: var(--accent-ink);
+  border-color: var(--accent-color);
+}
+
+.location-master-tab.active {
+  background: var(--bg-hover);
+}
+
+.location-master-tab__count {
+  display: inline-grid;
+  min-width: 22px;
+  height: 22px;
+  place-items: center;
+  padding: 0 5px;
+  color: var(--text-primary);
+  background: var(--bg-card);
+  border-radius: 999px;
+  font-size: var(--gym-font-caption);
+}
+
+.location-master-tab:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 2px;
 }
 
 .location-master-group {
   display: grid;
   align-content: start;
-  gap: 6px;
+  gap: 10px;
   min-width: 0;
   overflow: visible;
   margin: 0;
-  padding: 12px;
+  padding: 14px;
   border: 1px solid var(--border-color);
   border-radius: var(--gym-radius-md);
   background: var(--bg-elevated);
+}
+
+.location-master-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(170px, 240px);
+  align-items: end;
+  gap: 12px;
+}
+
+.location-master-filters .settings-field {
+  min-width: 0;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+  font-weight: 600;
+}
+
+.location-master-search,
+.location-master-filters select {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 11px;
+  color: var(--text-primary);
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: var(--gym-radius-sm);
+  font: inherit;
+}
+
+.location-master-search:focus-visible,
+.location-master-filters select:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 1px;
 }
 
 .pending-location-mappings h3 {
@@ -538,7 +611,7 @@
   justify-content: space-between;
   align-items: center;
   gap: 10px;
-  padding-bottom: 6px;
+  padding-bottom: 8px;
   border-bottom: 1px solid var(--border-color);
 }
 
@@ -550,10 +623,10 @@
 
 .location-master-option {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(110px, auto) minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 8px;
-  padding: 6px 0;
+  gap: 12px;
+  padding: 9px 0;
   color: var(--text-primary);
   font-size: var(--gym-font-body);
   border-bottom: 1px solid var(--border-color);
@@ -563,38 +636,51 @@
   border-bottom: 0;
 }
 
-.location-master-option input {
-  margin-top: 3px;
+.location-master-option__availability {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+  white-space: nowrap;
+}
+
+.location-master-option__availability input {
   accent-color: var(--accent-color);
 }
 
 .location-master-option__details {
-  display: grid;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  row-gap: 2px;
   min-width: 0;
-  gap: 2px;
 }
 
-.location-master-option__details strong,
-.location-master-option__details small {
+.location-master-option__details strong {
+  min-width: min(100%, 150px);
+  color: var(--text-primary);
   overflow-wrap: anywhere;
 }
 
-.location-master-option small {
+.location-master-option__details small {
   color: var(--text-secondary);
   font-size: var(--gym-font-caption);
+  overflow-wrap: anywhere;
 }
 
-.location-master-option .account-status {
-  justify-self: start;
+.location-master-option > .account-status {
+  justify-self: center;
+  padding: 4px 8px;
 }
 
 .location-master-option__actions {
   display: flex;
   flex-wrap: wrap;
-  grid-column: 3;
-  grid-row: 1;
   justify-content: flex-end;
   gap: 4px;
+  min-width: max-content;
 }
 
 .location-master-option__actions button {
@@ -603,21 +689,27 @@
   font-size: 12px;
 }
 
-.location-master-search {
-  width: 100%;
-  min-height: 34px;
-  padding: 6px 10px;
-  color: var(--text-primary);
-  background: var(--bg-input);
-  border: 1px solid var(--border-color);
-  border-radius: var(--gym-radius-sm);
-  font: inherit;
+.location-master-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 9px;
+  color: var(--text-secondary);
   font-size: var(--gym-font-caption);
 }
 
-.location-master-search:focus-visible {
-  outline: 2px solid var(--accent-color);
-  outline-offset: 1px;
+.location-master-pagination > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.location-master-pagination .toggle-account-button {
+  min-height: 34px;
+  padding: 0 10px;
 }
 
 .location-master-availability > .create-account-button {
@@ -773,9 +865,12 @@
     flex-direction: column;
   }
 
-  .location-master-form__actions > button,
-  .location-master-option__actions > button {
+  .location-master-form__actions > button {
     width: 100%;
+  }
+
+  .location-master-filters {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .location-master-group__heading {
@@ -783,12 +878,20 @@
   }
 
   .location-master-option {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 10px;
+  }
+
+  .location-master-option__details,
+  .location-master-option__actions {
+    grid-column: 1 / -1;
+  }
+
+  .location-master-option > .account-status {
+    justify-self: end;
   }
 
   .location-master-option__actions {
-    grid-column: 2;
-    grid-row: auto;
     justify-content: flex-start;
   }
 

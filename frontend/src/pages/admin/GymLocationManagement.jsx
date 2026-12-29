@@ -23,10 +23,11 @@ import {
 import useI18n from '../../i18n/useI18n.js';
 
 const resources = [
-  ['packages', 'Paket Membership'],
-  ['classes', 'Class Membership'],
-  ['trainers', 'Trainer'],
+  ['packages', 'Paket Membership', 'Paket'],
+  ['classes', 'Class Membership', 'Kelas'],
+  ['trainers', 'Trainer', 'Trainer'],
 ];
+const masterPageSize = 8;
 
 const createEmptyMasterForm = () => ({
   name: '',
@@ -52,7 +53,11 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
     locationId: null,
     data: null,
   });
-  const [showArchivedItems, setShowArchivedItems] = useState(false);
+  const [masterStatusFilter, setMasterStatusFilter] = useState('all');
+  const [masterPageState, setMasterPageState] = useState({
+    key: '',
+    page: 1,
+  });
   const [masterSearch, setMasterSearch] = useState({
     packages: '',
     classes: '',
@@ -60,7 +65,7 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
   });
   const [pendingSchedules, setPendingSchedules] = useState([]);
   const [scheduleMappingSelections, setScheduleMappingSelections] = useState({});
-  const masterDataKey = `${activeLocationId}:${showArchivedItems}`;
+  const masterDataKey = activeLocationId;
   const [loadedMasterDataKey, setLoadedMasterDataKey] = useState(null);
   const isLoading = loadedMasterDataKey !== masterDataKey;
   const masterData = !isLoading
@@ -87,6 +92,39 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
     && activeLocations.some((location) => location.id === activeLocationId)
     ? activeLocationId
     : activeLocations[0]?.id || '';
+  const masterListKey = JSON.stringify([
+    activeLocationId,
+    masterResource,
+    masterStatusFilter,
+    masterSearch[masterResource],
+  ]);
+  const masterPage = masterPageState.key === masterListKey
+    ? masterPageState.page
+    : 1;
+  const masterItems = masterData?.[masterResource] || [];
+  const filteredMasterItems = masterItems.filter((item) => {
+    const matchesSearch = item.name
+      .toLowerCase()
+      .includes(masterSearch[masterResource].trim().toLowerCase());
+    const isArchived = Boolean(item.archivedAt);
+    const isActive = !isArchived
+      && (masterResource !== 'trainers' || item.isActive);
+    return matchesSearch && (
+      masterStatusFilter === 'all'
+      || (masterStatusFilter === 'active' && isActive)
+      || (masterStatusFilter === 'archived' && isArchived)
+    );
+  });
+  const masterPageCount = Math.max(
+    1,
+    Math.ceil(filteredMasterItems.length / masterPageSize),
+  );
+  const safeMasterPage = Math.min(masterPage, masterPageCount);
+  const masterPageStart = (safeMasterPage - 1) * masterPageSize;
+  const visibleMasterItems = filteredMasterItems.slice(
+    masterPageStart,
+    masterPageStart + masterPageSize,
+  );
 
   const refreshPendingSchedules = useCallback(async () => {
     const result = await getPendingLocationMappings();
@@ -103,7 +141,7 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
     Promise.all([
       getPendingLocationMappings(),
       activeLocationId
-        ? getLocationMasterData(activeLocationId, showArchivedItems)
+        ? getLocationMasterData(activeLocationId, true)
         : Promise.resolve(null),
     ])
       .then(([pendingResult, data]) => {
@@ -125,7 +163,7 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
     return () => {
       active = false;
     };
-  }, [activeLocationId, showArchivedItems, masterDataKey]);
+  }, [activeLocationId, masterDataKey]);
 
   const handleCreateLocation = async (event) => {
     event.preventDefault();
@@ -232,15 +270,13 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
           .map((item) => item.id),
       });
       const data = { ...result.data };
-      if (showArchivedItems) {
-        resources.forEach(([resource]) => {
-          const archivedItems = masterData[resource]
-            .filter((item) => item.archivedAt)
-            .map((item) => ({ ...item, isAvailable: false }));
-          data[resource] = [...data[resource], ...archivedItems]
-            .sort((left, right) => left.name.localeCompare(right.name));
-        });
-      }
+      resources.forEach(([resource]) => {
+        const archivedItems = masterData[resource]
+          .filter((item) => item.archivedAt)
+          .map((item) => ({ ...item, isAvailable: false }));
+        data[resource] = [...data[resource], ...archivedItems]
+          .sort((left, right) => left.name.localeCompare(right.name));
+      });
       setMasterDataState({ locationId: activeLocationId, data });
     } catch (error) {
       setErrorMessage(error.message);
@@ -404,19 +440,17 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
         }
 
         const isArchiving = pendingMasterAction.type === 'archive';
-        const nextItems = isArchiving && !showArchivedItems
-          ? resourceItems.filter((item) => item.id !== pendingMasterAction.item.id)
-          : resourceItems.map((item) => (
-            item.id === pendingMasterAction.item.id
-              ? {
-                ...item,
-                archivedAt: isArchiving ? new Date().toISOString() : null,
-                ...(isArchiving && pendingMasterAction.resource === 'trainers'
-                  ? { isActive: false }
-                  : {}),
-              }
-              : item
-          ));
+        const nextItems = resourceItems.map((item) => (
+          item.id === pendingMasterAction.item.id
+            ? {
+              ...item,
+              archivedAt: isArchiving ? new Date().toISOString() : null,
+              ...(isArchiving && pendingMasterAction.resource === 'trainers'
+                ? { isActive: false }
+                : {}),
+            }
+            : item
+        ));
 
         return {
           ...previousState,
@@ -744,82 +778,113 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
 
       {masterData && (
         <div className="location-master-availability">
-          <label className="location-master-archive-toggle">
-            <input
-              type="checkbox"
-              checked={showArchivedItems}
-              onChange={(event) => setShowArchivedItems(event.target.checked)}
-              disabled={isSaving || isLoading}
-            />
-            <span>{t('Tampilkan item diarsipkan')}</span>
-          </label>
-          {resources.map(([resource, label]) => {
-            const items = masterData[resource];
-            const searchTerm = masterSearch[resource].trim().toLowerCase();
-            const visibleItems = items.filter((item) => (
-              item.name.toLowerCase().includes(searchTerm)
-            ));
-
-            return (
-              <section
+          <div className="location-master-tabs" role="group" aria-label={t('Kategori master data')}>
+            {resources.map(([resource, , tabLabel]) => (
+              <button
                 key={resource}
-                className="location-master-group"
-                aria-labelledby={`location-master-${resource}-heading`}
+                type="button"
+                className={`location-master-tab${masterResource === resource ? ' active' : ''}`}
+                aria-pressed={masterResource === resource}
+                onClick={() => setMasterResource(resource)}
               >
-                <div className="location-master-group__heading">
-                  <h3 id={`location-master-${resource}-heading`}>{t(label)}</h3>
-                  <button
-                    type="button"
-                    className="toggle-account-button"
-                    onClick={() => openMasterCreate(resource)}
-                    disabled={isSaving || isLoading}
-                  >
-                    {t('Tambah')}
-                  </button>
-                </div>
-                {items.length > 5 && (
-                  <input
-                    type="search"
-                    className="location-master-search"
-                    aria-label={t('Cari master {{name}}', { name: t(label) })}
-                    placeholder={t('Cari')}
-                    value={masterSearch[resource]}
-                    onChange={(event) => setMasterSearch((current) => ({
+                <span>{t(tabLabel)}</span>
+                <span className="location-master-tab__count">
+                  {masterData[resource].length}
+                </span>
+              </button>
+            ))}
+          </div>
+          <section
+            className="location-master-group"
+            aria-labelledby={`location-master-${masterResource}-heading`}
+          >
+            <div className="location-master-group__heading">
+              <h3 id={`location-master-${masterResource}-heading`}>
+                {t(resources.find(([resource]) => resource === masterResource)?.[1] || '')}
+              </h3>
+              <button
+                type="button"
+                className="toggle-account-button"
+                onClick={() => openMasterCreate(masterResource)}
+                disabled={isSaving || isLoading}
+              >
+                {t('Tambah')}
+              </button>
+            </div>
+            <div className="location-master-filters">
+              <label className="settings-field">
+                <span>{t('Cari nama')}</span>
+                <input
+                  type="search"
+                  className="location-master-search"
+                  aria-label={t('Cari master {{name}}', {
+                    name: t(resources.find(([resource]) => resource === masterResource)?.[1] || ''),
+                  })}
+                  value={masterSearch[masterResource]}
+                  onChange={(event) => {
+                    const { value } = event.target;
+                    setMasterSearch((current) => ({
                       ...current,
-                      [resource]: event.target.value,
-                    }))}
-                  />
-                )}
-                {visibleItems.length ? (
-                  visibleItems.map((item) => (
+                      [masterResource]: value,
+                    }));
+                  }}
+                />
+              </label>
+              <label className="settings-field">
+                <span>{t('Status item')}</span>
+                <select
+                  value={masterStatusFilter}
+                  onChange={(event) => setMasterStatusFilter(event.target.value)}
+                >
+                  <option value="all">{t('Semua')}</option>
+                  <option value="active">{t('Aktif')}</option>
+                  <option value="archived">{t('Diarsipkan')}</option>
+                </select>
+              </label>
+            </div>
+            <div className="location-master-list">
+              {visibleMasterItems.length ? (
+                visibleMasterItems.map((item) => {
+                  const itemStatus = (
+                    item.archivedAt
+                    || (masterResource === 'trainers' && !item.isActive)
+                  ) ? 'inactive' : 'active';
+                  const itemStatusLabel = item.archivedAt
+                    ? 'Diarsipkan'
+                    : itemStatus === 'inactive'
+                      ? 'Nonaktif'
+                      : 'Aktif';
+                  const itemAvailable = item.isAvailable && !item.archivedAt;
+                  return (
                     <div key={item.id} className="location-master-option">
-                      <input
-                        type="checkbox"
-                        aria-label={t('Atur ketersediaan {{name}}', {
-                          name: item.name,
-                        })}
-                        checked={item.isAvailable}
-                        onChange={() => toggleMaster(resource, item.id)}
-                        disabled={isSaving || Boolean(item.archivedAt) || (
-                          resource === 'trainers'
-                          && !item.isActive
-                          && !item.isAvailable
-                        )}
-                      />
+                      <label className="location-master-option__availability">
+                        <input
+                          type="checkbox"
+                          aria-label={t('Atur ketersediaan {{name}}', {
+                            name: item.name,
+                          })}
+                          checked={itemAvailable}
+                          onChange={() => toggleMaster(masterResource, item.id)}
+                          disabled={isSaving || Boolean(item.archivedAt) || (
+                            masterResource === 'trainers'
+                            && !item.isActive
+                            && !item.isAvailable
+                          )}
+                        />
+                        <span>
+                          {itemAvailable ? t('Tersedia') : t('Tidak tersedia')}
+                        </span>
+                      </label>
                       <span className="location-master-option__details">
                         <strong>{item.name}</strong>
-                        {item.archivedAt && (
-                          <small className="account-status inactive">
-                            {t('Diarsipkan')}
-                          </small>
-                        )}
                         {item.usageType && <small>{t(item.usageType)}</small>}
-                        {resource === 'packages' && Number.isInteger(item.sessionQuota) && (
-                          <small>
-                            {t('{{count}} sesi', { count: item.sessionQuota })}
-                          </small>
+                        {masterResource === 'packages'
+                          && Number.isInteger(item.sessionQuota) && (
+                            <small>
+                              {t('{{count}} sesi', { count: item.sessionQuota })}
+                            </small>
                         )}
-                        {resource === 'trainers' && (
+                        {masterResource === 'trainers' && (
                           <>
                             <small>
                               {[item.tier, item.specialization]
@@ -829,17 +894,17 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
                             {item.whatsappNumber && (
                               <small>{t('WhatsApp')}: {item.whatsappNumber}</small>
                             )}
-                            <small className={`account-status ${item.isActive ? 'active' : 'inactive'}`}>
-                              {item.isActive ? t('Aktif') : t('Nonaktif')}
-                            </small>
                           </>
                         )}
+                      </span>
+                      <span className={`account-status ${itemStatus}`}>
+                        {t(itemStatusLabel)}
                       </span>
                       <div className="location-master-option__actions">
                         <button
                           type="button"
                           className="toggle-account-button"
-                          onClick={() => handleEditMaster(resource, item)}
+                          onClick={() => handleEditMaster(masterResource, item)}
                           disabled={isSaving || Boolean(item.archivedAt)}
                         >
                           {t('Edit')}
@@ -849,7 +914,7 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
                           className="toggle-account-button"
                           onClick={() => requestMasterAction(
                             item.archivedAt ? 'restore' : 'archive',
-                            resource,
+                            masterResource,
                             item,
                           )}
                           disabled={isSaving}
@@ -859,24 +924,65 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
                         <button
                           type="button"
                           className="toggle-account-button delete-account-button"
-                          onClick={() => requestMasterAction('delete', resource, item)}
+                          onClick={() => requestMasterAction('delete', masterResource, item)}
                           disabled={isSaving}
                         >
                           {t('Hapus')}
                         </button>
                       </div>
                     </div>
-                  ))
-                ) : (
-                  <p className="account-description">
-                    {items.length
-                      ? t('Tidak ada item yang cocok dengan pencarian.')
-                      : t('Belum ada data master.')}
-                  </p>
-                )}
-              </section>
-            );
-          })}
+                  );
+                })
+              ) : (
+                <p className="account-description">
+                  {masterItems.length
+                    ? t('Tidak ada master data untuk filter ini.')
+                    : t('Belum ada data master.')}
+                </p>
+              )}
+            </div>
+            {filteredMasterItems.length > masterPageSize && (
+              <nav className="location-master-pagination" aria-label={t('Navigasi halaman master data')}>
+                <small>
+                  {t('Menampilkan {{from}}-{{to}} dari {{total}}', {
+                    from: masterPageStart + 1,
+                    to: Math.min(masterPageStart + masterPageSize, filteredMasterItems.length),
+                    total: filteredMasterItems.length,
+                  })}
+                </small>
+                <div>
+                  <button
+                    type="button"
+                    className="toggle-account-button"
+                    onClick={() => setMasterPageState({
+                      key: masterListKey,
+                      page: safeMasterPage - 1,
+                    })}
+                    disabled={safeMasterPage <= 1}
+                  >
+                    {t('Sebelumnya')}
+                  </button>
+                  <span>
+                    {t('Halaman {{page}} dari {{total}}', {
+                      page: safeMasterPage,
+                      total: masterPageCount,
+                    })}
+                  </span>
+                  <button
+                    type="button"
+                    className="toggle-account-button"
+                    onClick={() => setMasterPageState({
+                      key: masterListKey,
+                      page: safeMasterPage + 1,
+                    })}
+                    disabled={safeMasterPage >= masterPageCount}
+                  >
+                    {t('Berikutnya')}
+                  </button>
+                </div>
+              </nav>
+            )}
+          </section>
           <button
             type="button"
             className="create-account-button"
