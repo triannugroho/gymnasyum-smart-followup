@@ -3,6 +3,9 @@ import bcrypt from 'bcrypt';
 import pool from '../config/database.js';
 
 const createSpv = async () => {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Initial SPV provisioning is disabled in production.');
+  }
   const { SPV_NAME, SPV_EMAIL, SPV_PASSWORD } = process.env;
 
   if (!SPV_NAME || !SPV_EMAIL || !SPV_PASSWORD) {

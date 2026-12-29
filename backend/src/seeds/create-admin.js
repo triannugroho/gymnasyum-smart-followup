@@ -3,6 +3,9 @@ import bcrypt from 'bcrypt';
 import { closeUserAdminPool, getUserAdminPool } from '../config/database.js';
 
 const createAdmin = async () => {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Initial admin provisioning is disabled in production.');
+  }
   const { ADMIN_NAME, ADMIN_EMAIL, ADMIN_PASSWORD } = process.env;
 
   if (!ADMIN_NAME || !ADMIN_EMAIL || !ADMIN_PASSWORD) {

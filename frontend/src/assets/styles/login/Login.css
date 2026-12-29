@@ -86,6 +86,35 @@
   font-weight: 600;
 }
 
+.login-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-bottom: 1px solid var(--login-border);
+}
+
+.login-mode-tab {
+  min-width: 0;
+  padding: 12px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--login-secondary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.login-mode-tab.active {
+  border-bottom-color: var(--login-accent);
+  color: var(--login-accent);
+}
+
+.login-mode-tab:focus-visible {
+  outline: 2px solid var(--login-accent);
+  outline-offset: -3px;
+}
+
 .login-content {
   padding: 28px 24px;
 }
@@ -237,51 +266,27 @@
 
 .login-demo-actions {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
 .login-demo-button {
-  display: grid;
-  gap: 8px;
   min-width: 0;
-  padding: 8px 12px;
+  min-height: 38px;
+  padding: 6px 8px;
   border: 1px solid var(--login-border);
   border-radius: var(--gym-radius-sm);
   background: var(--login-card);
   color: var(--login-text);
   font: inherit;
-  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
   cursor: pointer;
 }
 
 .login-demo-button:hover:not(:disabled) {
   border-color: var(--login-accent);
-}
-
-.login-demo-role {
-  color: var(--login-accent);
-  font-size: 12px;
-}
-
-.login-demo-credential {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.login-demo-credential-label {
-  color: var(--login-secondary);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.login-demo-credential-value {
-  overflow-wrap: anywhere;
-  color: inherit;
-  font-family: monospace;
-  font-size: 12px;
-  user-select: text;
 }
 
 .login-demo-button:focus-visible {
@@ -414,14 +419,6 @@
   .login-theme-toggle .theme-toggle,
   .login-theme-toggle .language-switcher__trigger {
     min-width: 44px;
-    min-height: 44px;
-  }
-
-  .login-demo-actions {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .login-demo-button {
     min-height: 44px;
   }
 

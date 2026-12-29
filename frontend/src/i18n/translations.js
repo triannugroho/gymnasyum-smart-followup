@@ -2,6 +2,10 @@ const en = {
   'Memeriksa sesi akun...': 'Checking your session...',
   'Login gagal. Periksa email dan password.': 'Login failed. Check your email and password.',
   'Akun demo lokal': 'Local demo accounts',
+  'Login Karyawan': 'Employee Login',
+  'Customer Login': 'Customer Login',
+  'Jenis akun': 'Account type',
+  'Alamat email': 'Email address',
   'Demo Admin': 'Demo Admin',
   'Demo SPV': 'Demo SPV',
   'Demo Customer': 'Demo Customer',
@@ -1115,6 +1119,7 @@ const en = {
 const id = {
   ADMIN: 'ADMIN',
   SPV: 'SPV',
+  'Customer Login': 'Login Customer',
   'attendance.status.present': 'Hadir',
   'attendance.status.absent': 'Tidak hadir',
   'attendance.status.late': 'Terlambat',

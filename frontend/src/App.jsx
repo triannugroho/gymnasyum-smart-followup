@@ -1,25 +1,36 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { BrowserRouter } from 'react-router-dom';
 import Login from './pages/login/Login.jsx';
 import RegisterCustomer from './pages/login/RegisterCustomer.jsx';
 
-import Settings from './pages/admin/AdminSettings.jsx';
-import AdminDashboard from './pages/admin/AdminDashboard.jsx';
-import Profile from './pages/Profile.jsx';
+const Settings = lazy(() => import('./pages/admin/AdminSettings.jsx'));
+const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard.jsx'));
+const Profile = lazy(() => import('./pages/Profile.jsx'));
 
 import AdminLayout from './assets/layouts/AdminLayout.jsx';
 
 import SPVLayout from './assets/layouts/SPVLayout.jsx';
-import SPVDashboard from './pages/spv/SPVDashboard.jsx';
-import SPVFollowUps from './pages/spv/SPVFollowUps.jsx';
-import SPVCustomer from './pages/spv/SPVCustomer.jsx';
-import SPVAttendance from './pages/spv/SPVAttendance.jsx';
-import SPVSchedule from './pages/spv/SPVSchedule.jsx';
-import SPVReports from './pages/spv/SPVReports.jsx';
-import SPVOperationalCustomers from './pages/spv/SPVOperationalCustomers.jsx';
+const SPVDashboard = lazy(() => import('./pages/spv/SPVDashboard.jsx'));
+const SPVFollowUps = lazy(() => import('./pages/spv/SPVFollowUps.jsx'));
+const SPVCustomer = lazy(() => import('./pages/spv/SPVCustomer.jsx'));
+const SPVAttendance = lazy(() => import('./pages/spv/SPVAttendance.jsx'));
+const SPVSchedule = lazy(() => import('./pages/spv/SPVSchedule.jsx'));
+const SPVReports = lazy(() => import('./pages/spv/SPVReports.jsx'));
+const SPVOperationalCustomers = lazy(
+  () => import('./pages/spv/SPVOperationalCustomers.jsx'),
+);
 
 import CustomerLayout from './assets/layouts/CustomerLayout.jsx';
-import CustomerDashboard from './pages/customer/CustomerDashboard.jsx';
+const CustomerDashboard = lazy(
+  () => import('./pages/customer/CustomerDashboard.jsx'),
+);
 
 import {
   loginRequest as apiLogin,
@@ -518,52 +529,54 @@ function App() {
         onLocationChange={handleSpvLocationChange}
         locationLoadError={spvLocationLoadError ? t(spvLocationLoadError) : ''}
       >
-        {activePage === 'dashboard' && (
-          <SPVDashboard
-            currentUserId={spvCurrentUser.id}
-            currentUserRole={spvCurrentUser.role}
-            currentUserLocationId={activeSpvLocationId}
-            onNavigate={handleNavigate}
-            key={`dashboard-${activeSpvLocationId}`}
-          />
-        )}
-        {activePage === 'pelanggan' && (
-          <SPVCustomer key={`portal-customers-${activeSpvLocationId}`} />
-        )}
-        {activePage === 'operational-customers' && (
-          <SPVOperationalCustomers key={`operational-customers-${activeSpvLocationId}`} />
-        )}
-        {activePage === 'followups' && (
-          <SPVFollowUps
-            currentUserId={spvCurrentUser.id}
-            currentUserRole={spvCurrentUser.role}
-            currentUserLocationId={activeSpvLocationId}
-            key={`followups-${activeSpvLocationId}`}
-          />
-        )}
-        {activePage === 'absensi' && (
-          <SPVAttendance
-            currentUserRole={spvCurrentUser.role}
-            key={`attendance-${activeSpvLocationId}`}
-          />
-        )}
-        {activePage === 'schedule' && (
-          <SPVSchedule key={`schedule-${activeSpvLocationId}`} />
-        )}
-        {activePage === 'laporan' && (
-          <SPVReports key={`reports-${activeSpvLocationId}`} />
-        )}
-
-        {activePage === 'profile' && (
-          <BrowserRouter key="spv-profile">
-            <Profile
-              currentUser={session}
-              photoUrl={profilePhotoUrl}
-              onProfileUpdated={handleProfileUpdated}
-              onProfilePhotoUpdated={handleProfilePhotoUpdated}
+        <Suspense fallback={<p role="status">{t('Memuat...')}</p>}>
+          {activePage === 'dashboard' && (
+            <SPVDashboard
+              currentUserId={spvCurrentUser.id}
+              currentUserRole={spvCurrentUser.role}
+              currentUserLocationId={activeSpvLocationId}
+              onNavigate={handleNavigate}
+              key={`dashboard-${activeSpvLocationId}`}
             />
-          </BrowserRouter>
-        )}
+          )}
+          {activePage === 'pelanggan' && (
+            <SPVCustomer key={`portal-customers-${activeSpvLocationId}`} />
+          )}
+          {activePage === 'operational-customers' && (
+            <SPVOperationalCustomers key={`operational-customers-${activeSpvLocationId}`} />
+          )}
+          {activePage === 'followups' && (
+            <SPVFollowUps
+              currentUserId={spvCurrentUser.id}
+              currentUserRole={spvCurrentUser.role}
+              currentUserLocationId={activeSpvLocationId}
+              key={`followups-${activeSpvLocationId}`}
+            />
+          )}
+          {activePage === 'absensi' && (
+            <SPVAttendance
+              currentUserRole={spvCurrentUser.role}
+              key={`attendance-${activeSpvLocationId}`}
+            />
+          )}
+          {activePage === 'schedule' && (
+            <SPVSchedule key={`schedule-${activeSpvLocationId}`} />
+          )}
+          {activePage === 'laporan' && (
+            <SPVReports key={`reports-${activeSpvLocationId}`} />
+          )}
+
+          {activePage === 'profile' && (
+            <BrowserRouter key="spv-profile">
+              <Profile
+                currentUser={session}
+                photoUrl={profilePhotoUrl}
+                onProfileUpdated={handleProfileUpdated}
+                onProfilePhotoUpdated={handleProfilePhotoUpdated}
+              />
+            </BrowserRouter>
+          )}
+        </Suspense>
       </SPVLayout>
     );
   }
@@ -580,17 +593,19 @@ function App() {
         onNavigate={handleNavigate}
         onOpenProfile={() => handleNavigate('profile')}
       >
-        {activePage === 'dashboard' && <CustomerDashboard />}
-        {activePage === 'profile' && (
-          <BrowserRouter key="customer-profile">
-            <Profile
-              currentUser={session}
-              photoUrl={profilePhotoUrl}
-              onProfileUpdated={handleProfileUpdated}
-              onProfilePhotoUpdated={handleProfilePhotoUpdated}
-            />
-          </BrowserRouter>
-        )}
+        <Suspense fallback={<p role="status">{t('Memuat...')}</p>}>
+          {activePage === 'dashboard' && <CustomerDashboard />}
+          {activePage === 'profile' && (
+            <BrowserRouter key="customer-profile">
+              <Profile
+                currentUser={session}
+                photoUrl={profilePhotoUrl}
+                onProfileUpdated={handleProfileUpdated}
+                onProfilePhotoUpdated={handleProfilePhotoUpdated}
+              />
+            </BrowserRouter>
+          )}
+        </Suspense>
       </CustomerLayout>
     );
   }
@@ -627,27 +642,29 @@ function App() {
       onLocationChange={handleAdminLocationChange}
       locationLoadError={adminLocationLoadError}
     >
-      {activePage === 'dashboard' ? (
-        <AdminDashboard locationId={adminLocationId} />
-      ) : activePage === 'absensi' ? (
-        <SPVAttendance
-          currentUserRole={session.role}
-          key={`attendance-${adminLocationId || session.gym_location_id}`}
-        />
-      ) : activePage === 'profile' ? (
-        <BrowserRouter key="admin-profile">
-          <Profile
-            currentUser={session}
-            photoUrl={profilePhotoUrl}
-            onProfileUpdated={handleProfileUpdated}
-            onProfilePhotoUpdated={handleProfilePhotoUpdated}
+      <Suspense fallback={<p role="status">{t('Memuat...')}</p>}>
+        {activePage === 'dashboard' ? (
+          <AdminDashboard locationId={adminLocationId} />
+        ) : activePage === 'absensi' ? (
+          <SPVAttendance
+            currentUserRole={session.role}
+            key={`attendance-${adminLocationId || session.gym_location_id}`}
           />
-        </BrowserRouter>
-      ) : (
-        <BrowserRouter key="admin-settings">
-          <Settings />
-        </BrowserRouter>
-      )}
+        ) : activePage === 'profile' ? (
+          <BrowserRouter key="admin-profile">
+            <Profile
+              currentUser={session}
+              photoUrl={profilePhotoUrl}
+              onProfileUpdated={handleProfileUpdated}
+              onProfilePhotoUpdated={handleProfilePhotoUpdated}
+            />
+          </BrowserRouter>
+        ) : (
+          <BrowserRouter key="admin-settings">
+            <Settings />
+          </BrowserRouter>
+        )}
+      </Suspense>
     </AdminLayout>
   );
 }

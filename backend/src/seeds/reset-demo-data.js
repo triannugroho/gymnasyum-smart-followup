@@ -65,6 +65,9 @@ const demoDataDeletes = [
 ];
 
 const resetDemoData = async () => {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Demo data reset is disabled in production.');
+  }
   const client = await pool.connect();
   let transactionOpen = false;
   try {

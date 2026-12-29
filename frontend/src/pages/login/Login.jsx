@@ -53,18 +53,19 @@ function Login({ onLogin,
     onLogin({ email, password });
   };
   const isCustomerLogin = mode === 'customer';
-  const demoOptions = (isCustomerLogin
-    ? [{ key: 'customer', label: t('Demo Customer') }]
-    : [
-      { key: 'admin', label: t('Demo Admin') },
-      { key: 'spv', label: t('Demo SPV') },
-    ]).filter(({ key }) => (
+  const demoOptions = [
+    { key: 'admin', label: t('Admin') },
+    { key: 'spv', label: t('SPV') },
+    { key: 'customer', label: t('Customer') },
+  ].filter(({ key }) => (
     localDemoAccounts?.[key]?.email && localDemoAccounts[key].password
   ));
-  const handleDemoLogin = (credentials) => {
+  const handleDemoAutofill = (key, credentials) => {
+    if ((key === 'customer') !== isCustomerLogin) {
+      onSwitchLogin();
+    }
     setEmail(credentials.email);
     setPassword(credentials.password);
-    onLogin(credentials);
   };
 
   return (
@@ -78,8 +79,27 @@ function Login({ onLogin,
         <header className="login-header">
           {isCustomerLogin
             ? t('Customer Login')
-            : t('Employee Login')}
+            : t('Login Karyawan')}
         </header>
+
+        <nav className="login-mode-tabs" aria-label={t('Jenis akun')}>
+          <button
+            type="button"
+            className={`login-mode-tab ${!isCustomerLogin ? 'active' : ''}`}
+            aria-current={!isCustomerLogin ? 'page' : undefined}
+            onClick={() => isCustomerLogin && onSwitchLogin()}
+          >
+            {t('Login Karyawan')}
+          </button>
+          <button
+            type="button"
+            className={`login-mode-tab ${isCustomerLogin ? 'active' : ''}`}
+            aria-current={isCustomerLogin ? 'page' : undefined}
+            onClick={() => !isCustomerLogin && onSwitchLogin()}
+          >
+            {t('Customer Login')}
+          </button>
+        </nav>
 
         <div className="login-content">
           <div className="login-welcome">
@@ -105,7 +125,7 @@ function Login({ onLogin,
               <input
                 id="email"
                 type="email"
-                placeholder={t('Nama Email')}
+                placeholder={t('Alamat email')}
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 required
@@ -161,18 +181,10 @@ function Login({ onLogin,
                         key={key}
                         type="button"
                         className="login-demo-button"
-                        onClick={() => handleDemoLogin(credentials)}
+                        onClick={() => handleDemoAutofill(key, credentials)}
                         disabled={isLoading}
                       >
-                        <strong className="login-demo-role">{label}</strong>
-                        <span className="login-demo-credential">
-                          <span className="login-demo-credential-label">{t('Email')}</span>
-                          <code className="login-demo-credential-value">{credentials.email}</code>
-                        </span>
-                        <span className="login-demo-credential">
-                          <span className="login-demo-credential-label">{t('Kata sandi')}</span>
-                          <code className="login-demo-credential-value">{credentials.password}</code>
-                        </span>
+                        {label}
                       </button>
                     );
                   })}
@@ -191,29 +203,8 @@ function Login({ onLogin,
                     {t('Daftar dengan kode portal')}
                   </button>
                 </p>
-                <p className="login-register-link">
-                  {t('Employee?')}{' '}
-                  <button
-                    type="button"
-                    onClick={onSwitchLogin}
-                    disabled={isLoading}
-                  >
-                    {t('Employee Login')}
-                  </button>
-                </p>
               </>
-            ) : (
-              <p className="login-register-link">
-                {t('Customer?')}{' '}
-                <button
-                  type="button"
-                  onClick={onSwitchLogin}
-                  disabled={isLoading}
-                >
-                  {t('Customer Login')}
-                </button>
-              </p>
-            )}
+            ) : null}
           </form>
         </div>
       </section>

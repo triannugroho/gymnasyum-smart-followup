@@ -22,6 +22,9 @@ const isLoopbackAddress = (address) => {
 };
 
 const run = async () => {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Local follow-up recommendation fixtures are disabled in production.');
+  }
   if (!process.argv.includes(confirmationFlag)) {
     throw new Error(
       `Explicit local database confirmation is required: ${confirmationFlag}`,

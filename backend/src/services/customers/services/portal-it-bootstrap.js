@@ -720,6 +720,9 @@ const verifyMigrationHistory = async (client) => {
 };
 
 const main = async () => {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Customer Portal integration bootstrap is disabled in production.');
+  }
   requireDisposableTarget();
   validateMigrationOrder();
   stage = 'test-role-and-database-bootstrap';
