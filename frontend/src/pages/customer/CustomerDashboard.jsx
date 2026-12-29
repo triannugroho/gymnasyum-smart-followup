@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  cancelCustomerPortalMembershipRequest,
   createCustomerPortalMembershipRequest,
   getActiveGymLocations,
   getCustomerPortalDashboard,
@@ -30,6 +31,8 @@ function CustomerDashboard() {
   const [selectedPackage, setSelectedPackage] = useState(null);
   const [selectedTrainer, setSelectedTrainer] = useState(null);
   const [isSubmittingRequest, setIsSubmittingRequest] = useState(false);
+  const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
+  const [isCancellingRequest, setIsCancellingRequest] = useState(false);
   const [requestError, setRequestError] = useState('');
   const [requestMessage, setRequestMessage] = useState('');
 
@@ -159,6 +162,33 @@ function CustomerDashboard() {
     }
   };
 
+  const handleCancelMembershipRequest = async () => {
+    const requestId = dashboard?.membershipRequest?.id;
+    if (!requestId || !hasPendingRequest) return;
+    setIsCancellingRequest(true);
+    setRequestError('');
+    setRequestMessage('');
+    try {
+      const data = await cancelCustomerPortalMembershipRequest(requestId);
+      setDashboard((current) => ({
+        ...current,
+        membershipRequest: {
+          ...current.membershipRequest,
+          ...data.request,
+          status: 'cancelled',
+        },
+      }));
+      setRequestMessage(
+        t('Pengajuan membership dibatalkan. Anda dapat memilih paket kembali.'),
+      );
+      setIsCancelModalOpen(false);
+    } catch (error) {
+      setRequestError(error.message);
+    } finally {
+      setIsCancellingRequest(false);
+    }
+  };
+
   const activeMemberships = memberships.filter(
     (membership) => membership.isCurrent,
   );
@@ -241,14 +271,18 @@ function CustomerDashboard() {
                 className={`customer-dashboard__request-status ${
                   dashboard.membershipRequest.status === 'pending'
                     ? 'customer-dashboard__request-status--pending'
-                    : 'customer-dashboard__request-status--completed'
+                    : dashboard.membershipRequest.status === 'cancelled'
+                      ? 'customer-dashboard__request-status--cancelled'
+                      : 'customer-dashboard__request-status--completed'
                 }`}
                 role="status"
               >
                 <strong>
                   {dashboard.membershipRequest.status === 'pending'
                     ? t('Pengajuan membership menunggu tindak lanjut SPV.')
-                    : t('Pengajuan membership sudah ditindaklanjuti SPV.')}
+                    : dashboard.membershipRequest.status === 'cancelled'
+                      ? t('Pengajuan membership dibatalkan.')
+                      : t('Pengajuan membership sudah ditindaklanjuti SPV.')}
                 </strong>
                 <span>
                   {dashboard.membershipRequest.packageName}
@@ -262,6 +296,18 @@ function CustomerDashboard() {
                       ? ` · ${dashboard.membershipRequest.trainerSpecialization}`
                       : ''}
                   </span>
+                )}
+                {dashboard.membershipRequest.status === 'pending' && (
+                  <button
+                    className="customer-dashboard__cancel-request-button"
+                    type="button"
+                    onClick={() => {
+                      setRequestError('');
+                      setIsCancelModalOpen(true);
+                    }}
+                  >
+                    {t('Batalkan pengajuan')}
+                  </button>
                 )}
               </div>
             )}
@@ -480,6 +526,37 @@ function CustomerDashboard() {
                 </p>
               )}
             </>
+          )}
+        </div>
+      </Modal>
+      <Modal
+        open={isCancelModalOpen}
+        title={t('Batalkan pengajuan membership?')}
+        onClose={() => setIsCancelModalOpen(false)}
+        closeDisabled={isCancellingRequest}
+        className="customer-dashboard__cancel-modal"
+        actions={(
+          <button
+            className="customer-dashboard__cancel-request-button"
+            type="button"
+            onClick={handleCancelMembershipRequest}
+            disabled={isCancellingRequest || !hasPendingRequest}
+          >
+            {isCancellingRequest
+              ? t('Membatalkan pengajuan...')
+              : t('Ya, batalkan pengajuan')}
+          </button>
+        )}
+      >
+        <div className="customer-dashboard__confirmation">
+          <p>{t('Pengajuan ini akan dibatalkan dan tidak lagi muncul pada antrean SPV.')}</p>
+          <strong>{dashboard?.membershipRequest?.packageName}</strong>
+          <span>{dashboard?.membershipRequest?.locationName}</span>
+          <small>{t('Anda dapat memilih cabang, paket, atau trainer kembali setelah pembatalan.')}</small>
+          {requestError && (
+            <p className="customer-dashboard__notice customer-dashboard__notice--error" role="alert">
+              {t(requestError)}
+            </p>
           )}
         </div>
       </Modal>

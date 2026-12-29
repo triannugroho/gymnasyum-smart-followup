@@ -18,6 +18,7 @@ import {
   getPortalDashboard,
   getPortalMembershipOptions,
   createPortalMembershipRequest,
+  cancelPortalMembershipRequest,
   getMembershipRequests,
   completeMembershipRequest,
   getPortalSchedules,
@@ -92,6 +93,13 @@ router.post(
   authorization('customer'),
   validate(createMembershipRequestSchema),
   createPortalMembershipRequest,
+);
+router.post(
+  '/me/membership-requests/:id/cancel',
+  authentication,
+  authorization('customer'),
+  validate(membershipRequestIdSchema, 'params'),
+  cancelPortalMembershipRequest,
 );
 router.get(
   '/me/schedules',

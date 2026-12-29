@@ -301,6 +301,22 @@ const completeMembershipRequest = async (id, locationId) => {
     : { notFound: true };
 };
 
+const cancelMembershipRequest = async (customerId, id) => {
+  const result = await pool.query(
+    `UPDATE customer_membership_requests request
+     SET status = 'cancelled', updated_at = NOW()
+     WHERE request.id = $1
+       AND request.customer_id = $2
+       AND request.status = 'pending'
+     RETURNING request.id, request.status,
+       request.updated_at AS "updatedAt"`,
+    [id, customerId],
+  );
+  return result.rowCount
+    ? { request: result.rows[0] }
+    : { notFound: true };
+};
+
 const findPortalMembershipsByUserId = async (userId) => {
   const result = await pool.query(
     `SELECT membership.id,
@@ -543,6 +559,7 @@ const CustomerPortalRepositories = {
   createMembershipRequest,
   findPendingMembershipRequestsByLocationId,
   completeMembershipRequest,
+  cancelMembershipRequest,
   findPortalMembershipsByUserId,
   findPortalDashboardByUserId,
   findPortalSchedulesByUserId,

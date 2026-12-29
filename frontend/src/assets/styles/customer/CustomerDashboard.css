@@ -205,6 +205,10 @@
   border-color: color-mix(in srgb, var(--success-color) 45%, var(--border-color));
 }
 
+.customer-dashboard__request-status--cancelled {
+  border-color: color-mix(in srgb, var(--warning-color) 45%, var(--border-color));
+}
+
 .customer-dashboard__membership-actions {
   display: flex;
   align-items: center;
@@ -219,6 +223,7 @@
 
 .customer-dashboard__primary-button,
 .customer-dashboard__secondary-button,
+.customer-dashboard__cancel-request-button,
 .customer-dashboard__location-option {
   min-height: 40px;
   padding: 9px 14px;
@@ -238,6 +243,17 @@
   color: var(--text-on-accent);
 }
 
+.customer-dashboard__cancel-request-button {
+  border-color: var(--status-danger-border);
+  background: var(--status-danger-bg);
+  color: var(--status-danger-text);
+}
+
+.customer-dashboard__cancel-request-button:hover:not(:disabled) {
+  border-color: var(--danger-color);
+  background: color-mix(in srgb, var(--danger-color) 16%, var(--bg-card));
+}
+
 .customer-dashboard__primary-button:hover:not(:disabled) {
   background: var(--accent-hover);
 }
@@ -249,13 +265,15 @@
 }
 
 .customer-dashboard__primary-button:disabled,
-.customer-dashboard__secondary-button:disabled {
+.customer-dashboard__secondary-button:disabled,
+.customer-dashboard__cancel-request-button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
 
 .customer-dashboard__primary-button:focus-visible,
 .customer-dashboard__secondary-button:focus-visible,
+.customer-dashboard__cancel-request-button:focus-visible,
 .customer-dashboard__location-option:focus-visible {
   outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
@@ -483,6 +501,14 @@
   }
 
   .customer-dashboard__membership-modal .app-modal__actions button {
+    width: 100%;
+  }
+
+  .customer-dashboard__cancel-modal .app-modal__actions {
+    width: 100%;
+  }
+
+  .customer-dashboard__cancel-modal .app-modal__actions button {
     width: 100%;
   }
 }

@@ -40,6 +40,9 @@ const createRepository = (overrides = {}) => ({
   completeMembershipRequest: async () => ({
     request: { id: 'request-1', status: 'completed' },
   }),
+  cancelMembershipRequest: async () => ({
+    request: { id: 'request-1', status: 'cancelled' },
+  }),
   ...overrides,
 });
 
@@ -139,6 +142,52 @@ test('a customer can have only one pending membership request', async () => {
       trainerId: 'trainer-1',
     }),
     (error) => error instanceof CustomerPortalError && error.statusCode === 409,
+  );
+});
+
+test('customer can cancel a pending request for their linked customer profile', async () => {
+  let received;
+  const service = createCustomerPortalService({
+    repository: createRepository({
+      cancelMembershipRequest: async (customerId, requestId) => {
+        received = { customerId, requestId };
+        return {
+          request: { id: requestId, status: 'cancelled' },
+        };
+      },
+    }),
+  });
+
+  const result = await service.cancelMembershipRequest(customerUser, 'request-1');
+
+  assert.deepEqual(received, {
+    customerId: 'customer-1',
+    requestId: 'request-1',
+  });
+  assert.equal(result.status, 'cancelled');
+});
+
+test('customer cannot cancel a completed, missing, or another customer request', async () => {
+  const service = createCustomerPortalService({
+    repository: createRepository({
+      cancelMembershipRequest: async () => ({ notFound: true }),
+    }),
+  });
+
+  await assert.rejects(
+    service.cancelMembershipRequest(customerUser, 'request-2'),
+    (error) => error instanceof CustomerPortalError && error.statusCode === 404,
+  );
+});
+
+test('only customer-role users may cancel membership requests', async () => {
+  const service = createCustomerPortalService({
+    repository: createRepository(),
+  });
+
+  await assert.rejects(
+    service.cancelMembershipRequest(spvUser, 'request-1'),
+    (error) => error instanceof CustomerPortalError && error.statusCode === 403,
   );
 });
 

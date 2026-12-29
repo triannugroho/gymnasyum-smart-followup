@@ -246,6 +246,12 @@ export const createCustomerPortalMembershipRequest = (selection) =>
     body: JSON.stringify(selection),
   });
 
+export const cancelCustomerPortalMembershipRequest = (id) =>
+  apiRequest(
+    `/customers/me/membership-requests/${encodeURIComponent(id)}/cancel`,
+    { method: 'POST' },
+  );
+
 export const getCustomerPortalSchedules = () =>
   apiRequest('/customers/me/schedules');
 

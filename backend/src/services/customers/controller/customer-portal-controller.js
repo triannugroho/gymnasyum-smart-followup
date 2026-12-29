@@ -73,6 +73,15 @@ const createPortalMembershipRequest = handle(
   'request',
 );
 
+const cancelPortalMembershipRequest = handle(
+  (req) => CustomerPortalService.cancelMembershipRequest(
+    req.user,
+    req.validated.id,
+  ),
+  'Pengajuan membership berhasil dibatalkan.',
+  'request',
+);
+
 const getMembershipRequests = handle(
   (req) => CustomerPortalService.getMembershipRequests(
     req.user,
@@ -118,6 +127,7 @@ export {
   getPortalDashboard,
   getPortalMembershipOptions,
   createPortalMembershipRequest,
+  cancelPortalMembershipRequest,
   getMembershipRequests,
   completeMembershipRequest,
   getPortalSchedules,

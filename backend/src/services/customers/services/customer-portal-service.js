@@ -389,6 +389,23 @@ const createCustomerPortalService = ({
       return result.request;
     },
 
+    async cancelMembershipRequest(user, id) {
+      requireRole(user, 'customer');
+      const customer = await requireLinkedCustomer(user.id);
+      const customerRepository = await getRepository();
+      const result = await customerRepository.cancelMembershipRequest(
+        customer.id,
+        id,
+      );
+      if (result.notFound) {
+        throw new CustomerPortalError(
+          'Pengajuan pending tidak ditemukan atau tidak dapat dibatalkan.',
+          404,
+        );
+      }
+      return result.request;
+    },
+
     async getMembershipRequests(user, locationId) {
       requireRole(user, 'spv');
       if (!locationId) {
