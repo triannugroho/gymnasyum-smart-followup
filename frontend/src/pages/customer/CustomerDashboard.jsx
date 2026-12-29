@@ -260,16 +260,6 @@ function CustomerDashboard() {
         </div>
         <div className="customer-dashboard__header-meta">
           <LiveClock />
-          {dashboard && (
-            <div className="customer-dashboard__header-last-visit">
-              <span className="customer-dashboard__header-label">{t('Kunjungan terakhir')}</span>
-              <strong>
-                {dashboard.lastVisitAt
-                  ? formatDateTime(dashboard.lastVisitAt)
-                  : t('Belum ada kunjungan tercatat')}
-              </strong>
-            </div>
-          )}
         </div>
       </header>
       {isLoading && <p role="status">{t('Memuat ringkasan dashboard...')}</p>}

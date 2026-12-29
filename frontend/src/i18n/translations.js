@@ -204,7 +204,6 @@ const en = {
   'Membership aktif': 'Active memberships',
   'Jadwal mendatang': 'Upcoming schedules',
   'Total kunjungan': 'Total visits',
-  'Belum ada kunjungan tercatat': 'No visits recorded yet',
   'Staff (historical; unsupported)': 'Staff (historical; unsupported)',
   'Staff adalah role historis dan tidak termasuk role yang didukung MVP.': 'Staff is a historical role and is not supported in the MVP.',
   'Administrator membuat akun Admin dan SPV, mengelola hak akses, dan menonaktifkan akun internal.': 'Administrators create Admin and SPV accounts, manage access, and deactivate internal accounts.',
