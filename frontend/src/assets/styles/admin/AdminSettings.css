@@ -404,17 +404,19 @@
 }
 
 .account-controls select {
-  flex: 0 1 180px;
+  flex: 0 1 190px;
   width: auto;
-  min-width: min(100%, 140px);
+  min-width: min(100%, 190px);
   max-width: 220px;
-  min-height: 36px;
-  padding: 7px 30px 7px 9px;
+  min-height: 34px;
+  padding: 6px 36px 6px 10px;
 }
 
 .account-item__actions {
+  flex-shrink: 0;
   justify-content: flex-end;
   min-width: 0;
+  gap: 8px;
 }
 
 .account-item__actions .toggle-account-button {
@@ -951,7 +953,9 @@
   }
 
   .account-item__actions select {
-    flex: 1 1 140px;
+    flex: 0 1 190px;
+    width: min(100%, 190px);
+    min-width: min(100%, 175px);
     max-width: 100%;
   }
 
@@ -1099,7 +1103,8 @@
   }
 
   .account-item__actions select {
-    flex: 0 1 170px;
+    flex: 0 1 190px;
+    min-width: min(100%, 175px);
     max-width: 100%;
   }
 

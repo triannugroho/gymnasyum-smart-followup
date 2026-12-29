@@ -888,7 +888,7 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
                         </button>
                         <button
                           type="button"
-                          className="toggle-account-button"
+                          className={`toggle-account-button ${item.archivedAt ? 'button-secondary' : 'button-warning'}`}
                           onClick={() => requestMasterAction(
                             item.archivedAt ? 'restore' : 'archive',
                             masterResource,
@@ -1001,9 +1001,13 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
           <>
             <button
               type="button"
-              className={pendingMasterAction.type === 'delete'
-                ? 'toggle-account-button delete-account-button'
-                : 'create-account-button'}
+              className={`toggle-account-button ${
+                pendingMasterAction.type === 'delete'
+                  ? 'button-danger'
+                  : pendingMasterAction.type === 'archive'
+                    ? 'button-warning'
+                    : 'button-secondary'
+              }`}
               onClick={handleConfirmMasterAction}
               disabled={isSaving}
             >
@@ -1020,7 +1024,7 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
               && (
                 <button
                   type="button"
-                  className="toggle-account-button"
+                  className="toggle-account-button button-warning"
                   onClick={() => {
                     setPendingMasterAction((current) => (
                       current ? { ...current, type: 'archive' } : current

@@ -423,6 +423,7 @@ function SPVReminderReview() {
               </button>
               <button
                 type="button"
+                className="button-danger"
                 disabled={savingId === selectedReminder.id}
                 onClick={() => handleReview(selectedReminder, 'reject', message)}
               >

@@ -286,12 +286,16 @@ textarea {
 }
 
 select {
+  appearance: none;
+  -webkit-appearance: none;
   box-sizing: border-box;
-  min-width: min(100%, 12rem);
+  min-width: min(100%, 175px);
   min-height: 38px;
   max-width: 100%;
-  padding-right: 32px;
+  padding-right: 36px;
   line-height: 1.35;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   field-sizing: content;
 }
 
@@ -346,21 +350,21 @@ table {
 
 .language-switcher__trigger {
   display: inline-flex;
-  width: 44px;
-  height: 44px;
-  min-width: 44px;
-  min-height: 44px;
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
   align-items: center;
   justify-content: center;
   gap: 3px;
   padding: 0 5px;
   border: 1px solid var(--border-color);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--bg-card);
   color: var(--text-primary);
   font: inherit;
   font-size: var(--gym-font-caption);
-  font-weight: 700;
+  font-weight: 500;
   cursor: pointer;
   transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
 }
@@ -769,7 +773,10 @@ select option {
   .workspace-main > .spv-topbar .language-switcher__trigger,
   .workspace-main > .staff-topbar .language-switcher__trigger,
   .workspace-main > .customer-topbar .language-switcher__trigger {
-    flex: 0 0 44px;
+    flex: 0 0 38px;
+    width: 38px;
+    height: 38px;
+    min-height: 38px;
   }
 }
 
@@ -781,6 +788,7 @@ select option {
     grid-template-columns: minmax(0, 1fr);
     align-items: start;
     row-gap: 7px;
+    height: auto;
     min-height: 0;
     padding-top: 10px;
     padding-bottom: 10px;
@@ -1262,4 +1270,343 @@ select option {
   color: var(--login-text);
   font-size: var(--gym-font-label);
   font-weight: 500;
+}
+
+.admin-layout .admin-content select,
+.admin-layout .admin-content .settings-card select,
+.spv-layout .spv-content select,
+.customer-layout .customer-content select,
+.staff-layout .staff-content select,
+.login-page select {
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding-right: 36px;
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 16px 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.admin-layout.dark-mode .admin-content select,
+.spv-layout.dark .spv-content select,
+.staff-layout.dark select,
+.customer-layout.dark-mode .customer-content select,
+.login-page.dark-mode select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none'%3E%3Cpath d='m5 7 5 5 5-5' stroke='%23aebbc3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+  background-position: right 10px center !important;
+}
+
+.admin-layout.light-mode .admin-content select,
+.spv-layout.light .spv-content select,
+.staff-layout.light select,
+.customer-layout.light-mode .customer-content select,
+.login-page.light-mode select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none'%3E%3Cpath d='m5 7 5 5 5-5' stroke='%2356615d' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+  background-position: right 10px center !important;
+}
+
+.admin-layout :is(.admin-topbar),
+.spv-layout :is(.spv-topbar),
+.staff-layout :is(.staff-topbar),
+.customer-layout :is(.customer-topbar) {
+  height: 56px;
+  min-height: 56px;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.admin-layout .topbar-actions,
+.spv-layout .spv-topbar-actions,
+.staff-layout .staff-topbar-actions,
+.customer-layout .customer-topbar-actions {
+  gap: 8px;
+}
+
+.admin-layout .topbar-actions > button,
+.spv-layout .spv-topbar-actions > button,
+.staff-layout .staff-topbar-actions > button,
+.customer-layout .customer-topbar-actions > button,
+.admin-layout .language-switcher__trigger,
+.spv-layout .language-switcher__trigger,
+.staff-layout .language-switcher__trigger,
+.customer-layout .language-switcher__trigger,
+.admin-layout .admin-avatar,
+.spv-layout .spv-profile-avatar,
+.staff-layout .staff-profile-avatar,
+.customer-layout .customer-profile-avatar {
+  box-sizing: border-box;
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  flex: 0 0 38px;
+}
+
+@media (max-width: 760px) {
+  .workspace-main > .admin-topbar .topbar-actions > button,
+  .workspace-main > .spv-topbar .spv-topbar-actions > button,
+  .workspace-main > .staff-topbar .staff-topbar-actions > button,
+  .workspace-main > .customer-topbar .customer-topbar-actions > button,
+  .workspace-main > .admin-topbar .profile-avatar-button,
+  .workspace-main > .spv-topbar .profile-avatar-button,
+  .workspace-main > .staff-topbar .profile-avatar-button,
+  .workspace-main > .customer-topbar .profile-avatar-button,
+  .workspace-main > .admin-topbar .language-switcher__trigger,
+  .workspace-main > .spv-topbar .language-switcher__trigger,
+  .workspace-main > .staff-topbar .language-switcher__trigger,
+  .workspace-main > .customer-topbar .language-switcher__trigger {
+    flex: 0 0 38px;
+    width: 38px;
+    height: 38px;
+    min-height: 38px;
+  }
+}
+
+.admin-layout .topbar-actions > button,
+.spv-layout .spv-topbar-actions > button,
+.staff-layout .staff-topbar-actions > button,
+.customer-layout .customer-topbar-actions > button,
+.admin-layout .language-switcher__trigger,
+.spv-layout .language-switcher__trigger,
+.staff-layout .language-switcher__trigger,
+.customer-layout .language-switcher__trigger {
+  padding: 0;
+  border-radius: 8px;
+  font-weight: 500;
+}
+
+.admin-layout .profile-avatar-button,
+.spv-layout .profile-avatar-button,
+.staff-layout .profile-avatar-button,
+.customer-layout .profile-avatar-button {
+  box-sizing: border-box;
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  flex: 0 0 38px;
+}
+
+.admin-layout .breadcrumb {
+  min-width: 0;
+  gap: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.admin-layout .breadcrumb strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:is(.admin-layout, .spv-layout, .staff-layout, .customer-layout) :is(
+  .admin-content,
+  .spv-content,
+  .staff-content,
+  .customer-content
+) button,
+.login-page button:not(.login-demo-button) {
+  font-weight: 500;
+}
+
+:is(.admin-layout, .spv-layout, .staff-layout, .customer-layout) :is(
+  .admin-content,
+  .spv-content,
+  .staff-content,
+  .customer-content
+) :is(.account-item__actions, .location-branch-actions, .location-master-option__actions, .spv-membership-request__actions, .spv-record-card__actions, .operational-customer-actions, .operational-customer-pagination, .spv-customer-actions, .spv-attendance-row-actions, .spv-attendance-note-actions, .spv-followup-row-actions, .spv-recommendation-actions, .customer-dashboard__membership-actions, .customer-dashboard__request-status, .schedule-form-actions, .schedule-actions, .account-form-actions, .account-pagination, .location-master-pagination) {
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+:is(.admin-layout, .spv-layout, .staff-layout, .customer-layout) :is(
+  .admin-content,
+  .spv-content,
+  .staff-content,
+  .customer-content
+) :is(
+  .account-item__actions,
+  .location-branch-actions,
+  .location-master-option__actions,
+  .spv-membership-request__actions,
+  .spv-record-card__actions,
+  .operational-customer-actions,
+  .operational-customer-pagination,
+  .spv-customer-actions,
+  .spv-attendance-row-actions,
+  .spv-attendance-note-actions,
+  .spv-followup-row-actions,
+  .spv-recommendation-actions,
+  .customer-dashboard__membership-actions,
+  .customer-dashboard__request-status,
+  .schedule-form-actions,
+  .schedule-actions,
+  .account-form-actions,
+  .account-pagination,
+  .location-master-pagination
+) > :is(button, a) {
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+  height: 34px;
+  min-height: 34px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+:is(.admin-layout, .spv-layout, .staff-layout, .customer-layout) :is(
+  .admin-content,
+  .spv-content,
+  .staff-content,
+  .customer-content
+) :is(.account-item__actions, .spv-recommendation-row, table) :is(input, select) {
+  height: 34px;
+  min-height: 34px;
+}
+
+.admin-layout .admin-content .account-item__actions select {
+  box-sizing: border-box;
+  width: min(100%, 190px);
+  min-width: min(100%, 175px);
+  max-width: 220px;
+  flex: 0 1 190px;
+  padding: 4px 36px 4px 10px;
+}
+
+:is(.admin-layout, .spv-layout, .staff-layout, .customer-layout) :is(
+  .admin-content,
+  .spv-content,
+  .staff-content,
+  .customer-content
+) :is(.account-item__primary, .account-item__metadata, .location-branch-item__details) {
+  min-width: 0;
+}
+
+:is(.admin-layout, .spv-layout, .staff-layout, .customer-layout) :is(
+  .admin-content,
+  .spv-content,
+  .staff-content,
+  .customer-content
+) :is(.create-account-button, .customer-dashboard__primary-button, .spv-add-button, .spv-save-button, .schedule-primary-button, .operational-customer-primary-button, .followup-primary-button, .login-button, .spv-membership-request__approve, .button-primary) {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--accent-fill);
+  border-radius: 8px;
+  background: var(--accent-fill);
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+:is(.admin-layout, .spv-layout, .staff-layout, .customer-layout) :is(
+  .admin-content,
+  .spv-content,
+  .staff-content,
+  .customer-content
+) :is(.toggle-account-button, .customer-dashboard__secondary-button, .button-secondary) {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+:is(.admin-layout, .spv-layout, .staff-layout, .customer-layout) :is(
+  .admin-content,
+  .spv-content,
+  .staff-content,
+  .customer-content
+) :is(button.button-warning, button.warning-button, button.archive-button) {
+  border: 1px solid var(--status-warning-border);
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
+}
+
+:is(.admin-layout, .spv-layout, .staff-layout, .customer-layout) :is(
+  .admin-content,
+  .spv-content,
+  .staff-content,
+  .customer-content
+) :is(button.delete-account-button, button.customer-dashboard__cancel-request-button, button.delete-action, button.is-danger, button.spv-membership-request__reject, button.button-danger) {
+  border: 1px solid var(--danger-solid);
+  border-radius: 8px;
+  background: var(--danger-solid);
+  color: var(--danger-text-on-solid);
+  font-weight: 500;
+}
+
+:is(.admin-layout, .spv-layout, .staff-layout, .customer-layout) :is(
+  .admin-content,
+  .spv-content,
+  .staff-content,
+  .customer-content
+) :is(button.delete-account-button, button.customer-dashboard__cancel-request-button, button.delete-action, button.is-danger, button.spv-membership-request__reject, button.button-danger):hover:not(:disabled) {
+  border-color: var(--danger-solid);
+  background: color-mix(in srgb, var(--danger-solid) 88%, #000);
+  color: var(--danger-text-on-solid);
+}
+
+.workspace-sidebar__brand {
+  border-bottom: 1px solid var(--border-color);
+}
+
+.workspace-sidebar__collapse-toggle {
+  right: 8px;
+  transform: none;
+}
+
+.workspace-sidebar__location-copy strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-sidebar__item.active {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent-fill) 14%, var(--bg-card));
+}
+
+.workspace-sidebar__item.active::before {
+  display: none;
+}
+
+.login-page :is(.login-button, .button-primary) {
+  min-height: 38px;
+  border-radius: 8px;
+  background: var(--accent-fill);
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+:is(.admin-layout, .spv-layout, .staff-layout, .customer-layout) :is(
+  .admin-content,
+  .spv-content,
+  .staff-content,
+  .customer-content
+) .app-modal__actions > button {
+  height: 38px;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-weight: 500;
+}
+
+@media (max-width: 700px) {
+  .workspace-main > .admin-topbar,
+  .workspace-main > .spv-topbar,
+  .workspace-main > .staff-topbar,
+  .workspace-main > .customer-topbar {
+    min-height: 56px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
 }
