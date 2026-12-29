@@ -19,6 +19,7 @@
     "demo:local:provision": "node scripts/provision-local-demo-logins.js",
     "seed:customer-portal:local": "node src/seeds/seed-customer-portal-accounts.js",
     "seed:membership-trainers:local": "node src/seeds/seed-local-membership-trainers.js --confirm-local-gymnasyum-db",
+    "seed:attendance:local": "node src/seeds/seed-local-attendance.js --confirm-local-gymnasyum-db",
     "seed:customer-portal-schedules:local": "node src/seeds/seed-local-customer-portal-schedules.js --confirm-local-gymnasyum-db",
     "seed:followup-recommendations:local": "node src/seeds/seed-local-followup-recommendations.js",
     "seed:admin-mappings:local": "node src/seeds/seed-local-admin-mapping-fixtures.js",

@@ -288,6 +288,12 @@ function App() {
   }, [session?.id, session?.role]);
 
   useEffect(() => {
+    if (session?.role === 'admin') {
+      setActiveLocationId(
+        adminLocationId || session.gym_location_id || null,
+      );
+      return undefined;
+    }
     if (session?.role !== 'spv') {
       setActiveLocationId(null);
       return undefined;
@@ -336,7 +342,12 @@ function App() {
     return () => {
       active = false;
     };
-  }, [session?.id, session?.role, session?.gym_location_id]);
+  }, [
+    adminLocationId,
+    session?.id,
+    session?.role,
+    session?.gym_location_id,
+  ]);
 
   const activeRole = session?.role;
   const isOperationalUser = activeRole === 'spv';
@@ -376,6 +387,11 @@ function App() {
       console.error('Gagal menyimpan preferensi lokasi SPV:', error);
       setSpvLocationLoadError('Preferensi cabang tidak dapat disimpan.');
     }
+  };
+
+  const handleAdminLocationChange = (locationId) => {
+    setAdminLocationId(locationId);
+    setActiveLocationId(locationId || session?.gym_location_id || null);
   };
 
   const handleToggleTheme = () => {
@@ -613,11 +629,16 @@ function App() {
       activePage={activePage}
       locations={adminLocations}
       selectedLocationId={adminLocationId}
-      onLocationChange={setAdminLocationId}
+      onLocationChange={handleAdminLocationChange}
       locationLoadError={adminLocationLoadError}
     >
       {activePage === 'dashboard' ? (
         <AdminDashboard locationId={adminLocationId} />
+      ) : activePage === 'absensi' ? (
+        <SPVAttendance
+          currentUserRole={session.role}
+          key={`attendance-${adminLocationId || session.gym_location_id}`}
+        />
       ) : activePage === 'profile' ? (
         <BrowserRouter key="admin-profile">
           <Profile

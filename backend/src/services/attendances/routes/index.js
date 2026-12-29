@@ -50,7 +50,7 @@ const validateIdempotencyKey = (req, res, next) => {
 
 router.use(
   authentication,
-  authorization('spv'),
+  authorization('admin', 'spv'),
   requireAssignedLocation,
 );
 router.get('/', validate(listAttendancesSchema, 'query'), getAttendances);
@@ -60,9 +60,9 @@ router.post(
   validateIdempotencyKey,
   createAttendance,
 );
+router.use(authorization('spv'));
 router.patch(
   '/:id/status',
-  authorization('spv'),
   validate(attendanceIdSchema, 'params'),
   validate(attendanceStatusSchema),
   validateIdempotencyKey,
@@ -70,7 +70,6 @@ router.patch(
 );
 router.patch(
   '/:id/correction',
-  authorization('spv'),
   validate(attendanceIdSchema, 'params'),
   validate(attendanceCorrectionSchema),
   validateIdempotencyKey,
@@ -78,7 +77,6 @@ router.patch(
 );
 router.patch(
   '/:id/notes',
-  authorization('spv'),
   validate(attendanceIdSchema, 'params'),
   validate(updateAttendanceNotesSchema),
   updateAttendanceNotes,

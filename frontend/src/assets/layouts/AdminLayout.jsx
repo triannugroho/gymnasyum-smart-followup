@@ -4,7 +4,12 @@ import ProfileDropdown from '../../components/ProfileDropdown.jsx';
 import LanguageSwitcher from '../../components/LanguageSwitcher.jsx';
 import useI18n from '../../i18n/useI18n.js';
 import WorkspaceSidebar from '../../components/WorkspaceSidebar.jsx';
-import { Bell, LayoutDashboard, Settings } from 'lucide-react';
+import {
+  Bell,
+  ClipboardList,
+  LayoutDashboard,
+  Settings,
+} from 'lucide-react';
 
 function AdminLayout({
   children,
@@ -29,9 +34,12 @@ function AdminLayout({
     ? t('Dashboard')
     : activePage === 'profile'
       ? t('Profil')
-      : t('Pengaturan');
+      : activePage === 'absensi'
+        ? t('Monitoring Absensi')
+        : t('Pengaturan');
   const items = [
     { id: 'dashboard', label: t('Dashboard'), icon: LayoutDashboard },
+    { id: 'absensi', label: t('Monitoring Absensi'), icon: ClipboardList },
     { id: 'settings', label: t('Pengaturan'), icon: Settings },
   ];
 

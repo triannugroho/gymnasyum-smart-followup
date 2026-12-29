@@ -1,4 +1,9 @@
-const ADMIN_ALLOWED_PAGES = new Set(['dashboard', 'settings', 'profile']);
+const ADMIN_ALLOWED_PAGES = new Set([
+  'dashboard',
+  'settings',
+  'profile',
+  'absensi',
+]);
 const SPV_ALLOWED_PAGES = new Set([
   'dashboard',
   'followups',

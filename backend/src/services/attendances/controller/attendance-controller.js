@@ -6,9 +6,8 @@ const getAttendances = async (req, res, next) => {
   try {
     const result = await AttendanceRepositories.findAll({
       ...req.validated,
-      includeAllStatuses: req.user.role === 'spv'
+      includeAllStatuses: ['admin', 'spv'].includes(req.user.role)
         && req.validated.include_all_statuses,
-      recordedBy: req.user.role === 'staff' ? req.user.id : undefined,
       locationId: req.gymLocationId,
       actorId: req.user.id,
     });

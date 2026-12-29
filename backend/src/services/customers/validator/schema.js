@@ -129,6 +129,7 @@ export const membershipContactPermissionSchema = Joi.object({
 export const listCustomerSchema = Joi.object({
   search: Joi.string().allow('').default(''),
   status: Joi.string().valid('active', 'inactive').optional(),
+  active_membership: Joi.boolean().truthy('true').falsy('false').default(false),
   page: Joi.number().integer().min(1).default(1),
   limit: Joi.number().integer().min(1).max(100).default(10),
 });

@@ -185,6 +185,7 @@ const customerSelect = `
 const findAll = async ({
   search = '',
   status,
+  activeMembershipOnly = false,
   limit = 10,
   offset = 0,
   locationId,
@@ -209,6 +210,24 @@ const findAll = async ({
   if (status) {
     values.push(status);
     conditions.push(`COALESCE(membership.status, c.status) = $${values.length}`);
+  }
+
+  if (activeMembershipOnly) {
+    conditions.push(`(
+      c.status = 'active'
+      AND membership.status = 'active'
+      AND (
+        membership.membership_start IS NULL
+        OR membership.membership_start
+          <= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+      )
+      AND membership.membership_end
+        >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+      AND (
+        membership.membership_package_id IS NOT NULL
+        OR membership.membership_class_id IS NOT NULL
+      )
+    )`);
   }
 
   const whereClause = conditions.length
@@ -239,6 +258,8 @@ const findAll = async ({
            customer_membership.membership_package_id,
            customer_membership.membership_class_id,
            customer_membership.package_name_snapshot,
+           customer_membership.membership_start,
+           customer_membership.membership_end,
            customer_membership.pic_id,
            customer_membership.status
          FROM customer_memberships customer_membership

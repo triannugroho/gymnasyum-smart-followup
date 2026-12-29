@@ -62,7 +62,9 @@ const findAll = async ({
       `SELECT COUNT(attendance.id)::int AS "totalVisits",
          COUNT(DISTINCT attendance.customer_id)::int AS "uniqueMembers",
          COUNT(DISTINCT attendance.recorded_by)
-           FILTER (WHERE staff.role = 'staff')::int AS "recordingStaff"
+           FILTER (
+             WHERE staff.role IN ('admin', 'spv') AND staff.is_active = TRUE
+           )::int AS "recordingStaff"
        FROM attendances attendance
        JOIN schedules schedule
          ON schedule.id = attendance.schedule_id AND schedule.deleted_at IS NULL

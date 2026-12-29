@@ -30,18 +30,22 @@ const validate = (schema, source = 'body') => (req, res, next) => {
   return next();
 };
 
-router.use(authentication, authorization('spv'), requireAssignedLocation);
+router.use(
+  authentication,
+  authorization('admin', 'spv'),
+  requireAssignedLocation,
+);
 router.get(
   '/',
   validate(listSchedulesSchema, 'query'),
   getSchedules,
 );
+router.use(authorization('spv'));
 router.get(
   '/:id',
   validate(scheduleIdSchema, 'params'),
   getScheduleById,
 );
-router.use(authorization('spv'));
 router.post(
   '/',
   validate(createScheduleSchema),

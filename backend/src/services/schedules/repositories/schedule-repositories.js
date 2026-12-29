@@ -13,6 +13,7 @@ const selectSchedule = `
     class_category.name AS "className",
     schedule.package_id AS "packageId",
     package_category.name AS "packageName",
+    package_category.usage_type AS "packageType",
     schedule.trainer_id AS "trainerId",
     COALESCE(trainer.name, schedule.trainer_name) AS "trainerName",
     schedule.location_id AS "locationId",
@@ -49,7 +50,8 @@ const selectSchedule = `
 
 const groupBySchedule = `
   GROUP BY schedule.id, training_customer.name, class_category.name,
-    package_category.name, trainer.name, location.name
+    package_category.name, package_category.usage_type,
+    trainer.name, location.name
 `;
 
 const findAll = async ({ upcoming = false, locationId }) => {

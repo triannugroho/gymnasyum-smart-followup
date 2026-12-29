@@ -7,13 +7,20 @@ import {
 
 const getCustomers = async (req, res, next) => {
   try {
-    const { search, status, page, limit } = req.validated;
+    const {
+      search,
+      status,
+      active_membership: activeMembershipOnly,
+      page,
+      limit,
+    } = req.validated;
 
     const offset = (page - 1) * limit;
 
     const result = await CustomerRepositories.findAll({
       search,
       status,
+      activeMembershipOnly,
       limit,
       offset,
       locationId: req.gymLocationId,

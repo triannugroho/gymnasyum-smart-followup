@@ -20,6 +20,26 @@ import '../../assets/styles/spv/SPVAttendance.css';
 import useI18n from '../../i18n/useI18n.js';
 import Modal from '../../components/Modal.jsx';
 
+const isEligibleMemberForSchedule = (customer, schedule) => {
+  if (!customer.membership_current) return false;
+  const isScheduledMember = schedule.customerId === customer.id
+    || (schedule.members || []).some((member) => member.id === customer.id);
+  if (!isScheduledMember) return false;
+
+  if (schedule.type === 'group_class') {
+    return customer.membership_class_id === schedule.classId
+      || (
+        !schedule.classId
+        && customer.membership_package_id === schedule.packageId
+        && customer.membership_package_type === 'group_class'
+      );
+  }
+
+  return customer.membership_package_id === schedule.packageId
+    && customer.membership_package_type === 'personal_training'
+    && schedule.packageType === 'personal_training';
+};
+
 function SPVAttendance({ currentUserRole }) {
   const { t, formatDateTime, formatNumber } = useI18n();
   const canManageOperations = canManageAttendanceOperations(currentUserRole);
@@ -46,11 +66,21 @@ function SPVAttendance({ currentUserRole }) {
   const [editingCorrectionId, setEditingCorrectionId] = useState(null);
   const [savingOperationId, setSavingOperationId] = useState(null);
   const [error, setError] = useState('');
-
   const selectedSchedule = useMemo(
     () => schedules.find((schedule) => schedule.id === scheduleId),
     [schedules, scheduleId],
   );
+  const eligibleCustomers = useMemo(() => {
+    if (!selectedSchedule) return [];
+    return customers.filter(
+      (customer) => isEligibleMemberForSchedule(customer, selectedSchedule),
+    );
+  }, [customers, selectedSchedule]);
+  const eligibleSchedules = useMemo(() => (
+    schedules.filter((schedule) => customers.some(
+      (customer) => isEligibleMemberForSchedule(customer, schedule),
+    ))
+  ), [customers, schedules]);
   const editingNote = attendance.find((item) => item.id === editingNoteId);
   const editingCorrection = attendance.find(
     (item) => item.id === editingCorrectionId,
@@ -73,7 +103,7 @@ function SPVAttendance({ currentUserRole }) {
   useEffect(() => {
     let active = true;
     Promise.all([
-      getAllCustomers({ status: 'active' }),
+      getAllCustomers({ status: 'active', active_membership: 'true' }),
       getSchedules({ upcoming: 'true' }),
     ])
       .then(([customerData, scheduleData]) => {
@@ -313,11 +343,11 @@ function SPVAttendance({ currentUserRole }) {
 
         <div className="spv-attendance-card">
           <div className="spv-attendance-card-top">
-            <span>{t('Staff Pencatat')}</span>
+            <span>{t('Petugas Pencatat')}</span>
             <span className="spv-attendance-icon">👤</span>
           </div>
           <h2>{formatNumber(summary.recordingStaff)}</h2>
-          <p>{t('Staff yang pernah mencatat kunjungan')}</p>
+          <p>{t('Petugas yang pernah mencatat kunjungan')}</p>
         </div>
       </section>
 
@@ -341,7 +371,7 @@ function SPVAttendance({ currentUserRole }) {
               disabled={loadingOptions || savingAttendance}
             >
               <option value="">{t('-- Pilih Jadwal --')}</option>
-              {schedules.map((schedule) => (
+              {eligibleSchedules.map((schedule) => (
                 <option key={schedule.id} value={schedule.id}>
                   {schedule.title}
                   {' — '}
@@ -360,11 +390,12 @@ function SPVAttendance({ currentUserRole }) {
                 loadingOptions
                 || savingAttendance
                 || selectedSchedule?.type === 'personal_training'
-                || !customers.length
+                || !selectedSchedule
+                || !eligibleCustomers.length
               }
             >
               <option value="">{t('-- Pilih Member --')}</option>
-              {customers.map((customer) => (
+              {eligibleCustomers.map((customer) => (
                 <option key={customer.id} value={customer.id}>
                   {customer.name}
                 </option>
@@ -376,16 +407,16 @@ function SPVAttendance({ currentUserRole }) {
             disabled={
               loadingOptions
               || savingAttendance
-              || !customers.length
-              || !schedules.length
+              || !eligibleCustomers.length
+              || !eligibleSchedules.length
             }
           >
             {savingAttendance ? t('Menyimpan...') : t('Catat Kunjungan')}
           </button>
         </form>
-        {!loadingOptions && !error && !schedules.length && (
+        {!loadingOptions && !error && !eligibleSchedules.length && (
           <p className="spv-attendance-empty-state">
-            {t('Belum ada jadwal mendatang untuk dicatat.')}
+            {t('Belum ada jadwal aktif dengan member bermembership sesuai.')}
           </p>
         )}
       </section>
@@ -394,7 +425,7 @@ function SPVAttendance({ currentUserRole }) {
         <div className="spv-attendance-panel-heading">
           <div>
             <h2>{t('Riwayat Kunjungan Member')}</h2>
-            <p>{t('Daftar seluruh kunjungan yang dicatat oleh Staff.')}</p>
+            <p>{t('Daftar seluruh kunjungan yang dicatat oleh Petugas.')}</p>
           </div>
           <span className="spv-attendance-total">
             {loading ? t('Memuat...') : `${formatNumber(attendance.length)} ${t('data')}`}
@@ -406,7 +437,7 @@ function SPVAttendance({ currentUserRole }) {
             <span>⌕</span>
             <input
               type="text"
-              placeholder={t('Cari nama member atau Staff...')}
+              placeholder={t('Cari nama member atau Petugas...')}
               value={searchTerm}
               onChange={(event) => {
                 setLoading(true);

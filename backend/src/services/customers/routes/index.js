@@ -145,20 +145,27 @@ router.get(
   getPortalReminders,
 );
 
-router.use(authentication, authorization('spv'), requireAssignedLocation);
+router.use(
+  authentication,
+  authorization('admin', 'spv'),
+  requireAssignedLocation,
+);
 
-router.get('/membership-requests', getMembershipRequests);
+router.get('/membership-requests', authorization('spv'), getMembershipRequests);
 router.post(
   '/membership-requests/:id/approve',
+  authorization('spv'),
   validate(membershipRequestIdSchema, 'params'),
   approveMembershipRequest,
 );
 router.post(
   '/membership-requests/:id/reject',
+  authorization('spv'),
   validate(membershipRequestIdSchema, 'params'),
   rejectMembershipRequest,
 );
 router.get('/', validate(listCustomerSchema, 'query'), getCustomers);
+router.use(authorization('spv'));
 router.get('/:id', validateId, getCustomerById);
 router.post('/', validate(createCustomerSchema), createCustomer);
 router.put('/:id', validateId, validate(updateCustomerSchema), updateCustomer);
