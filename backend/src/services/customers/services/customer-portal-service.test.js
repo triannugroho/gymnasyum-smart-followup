@@ -443,10 +443,62 @@ test('customer cannot submit a package that is not active in the selected branch
   );
 });
 
-test('a customer can have only one pending membership request', async () => {
+test('a duplicate pending replacement request is rejected', async () => {
   const service = createCustomerPortalService({
     repository: createRepository({
-      createMembershipRequest: async () => ({ pendingRequestExists: true }),
+      createMembershipRequest: async () => ({ duplicatePendingRequest: true }),
+    }),
+  });
+
+  await assert.rejects(
+    service.createMembershipRequest(customerUser, {
+      locationId: 'location-1',
+      packageId: 'package-1',
+      trainerId: 'trainer-1',
+      requestMode: 'replace',
+      membershipId: 'membership-1',
+    }),
+    (error) => error instanceof CustomerPortalError && error.statusCode === 409,
+  );
+});
+
+test('a customer can submit another pending request for a different membership', async () => {
+  const service = createCustomerPortalService({
+    repository: createRepository({
+      createMembershipRequest: async (request) => ({
+        request: {
+          id: `request-${request.membershipId}`,
+          status: 'pending',
+          targetMembershipId: request.membershipId,
+        },
+      }),
+    }),
+  });
+
+  const first = await service.createMembershipRequest(customerUser, {
+    locationId: 'location-1',
+    packageId: 'package-1',
+    trainerId: 'trainer-1',
+    requestMode: 'replace',
+    membershipId: 'membership-1',
+  });
+  const second = await service.createMembershipRequest(customerUser, {
+    locationId: 'location-2',
+    packageId: 'package-2',
+    trainerId: 'trainer-2',
+    requestMode: 'replace',
+    membershipId: 'membership-2',
+  });
+
+  assert.equal(first.status, 'pending');
+  assert.equal(second.status, 'pending');
+  assert.notEqual(first.id, second.id);
+});
+
+test('an identical package already active in the selected branch is rejected', async () => {
+  const service = createCustomerPortalService({
+    repository: createRepository({
+      createMembershipRequest: async () => ({ duplicateActivePackage: true }),
     }),
   });
 
@@ -456,7 +508,9 @@ test('a customer can have only one pending membership request', async () => {
       packageId: 'package-1',
       trainerId: 'trainer-1',
     }),
-    (error) => error instanceof CustomerPortalError && error.statusCode === 409,
+    (error) => error instanceof CustomerPortalError
+      && error.statusCode === 409
+      && /Paket identik masih aktif/.test(error.message),
   );
 });
 

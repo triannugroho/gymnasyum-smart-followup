@@ -169,28 +169,33 @@ const serializeMembership = (membership) => ({
 
 const serializeDashboard = (dashboard) => {
   const request = dashboard.membershipRequest;
+  const requests = dashboard.membershipRequests?.length
+    ? dashboard.membershipRequests
+    : (request ? [request] : []);
+  const serializeRequest = (item) => item
+    ? {
+      id: item.id,
+      status: item.status,
+      createdAt: item.createdAt,
+      locationId: item.locationId,
+      locationName: item.locationName,
+      packageId: item.packageId,
+      packageName: item.packageName,
+      usageType: item.usageType,
+      requestMode: item.requestMode,
+      targetMembershipId: item.targetMembershipId,
+      trainerId: item.trainerId,
+      trainerName: item.trainerName,
+      trainerSpecialization: item.trainerSpecialization,
+    }
+    : null;
   return {
     activeMembershipCount: dashboard.activeMembershipCount,
     upcomingScheduleCount: dashboard.upcomingScheduleCount,
     totalVisits: dashboard.totalVisits,
     lastVisitAt: dashboard.lastVisitAt,
-    membershipRequest: request
-      ? {
-        id: request.id,
-        status: request.status,
-        createdAt: request.createdAt,
-        locationId: request.locationId,
-        locationName: request.locationName,
-        packageId: request.packageId,
-        packageName: request.packageName,
-        usageType: request.usageType,
-        requestMode: request.requestMode,
-        targetMembershipId: request.targetMembershipId,
-        trainerId: request.trainerId,
-        trainerName: request.trainerName,
-        trainerSpecialization: request.trainerSpecialization,
-      }
-      : null,
+    membershipRequest: serializeRequest(request),
+    membershipRequests: requests.map(serializeRequest),
   };
 };
 
@@ -508,7 +513,13 @@ const createCustomerPortalService = ({
       }
       if (result.pendingRequestExists) {
         throw new CustomerPortalError(
-          'Masih ada pengajuan membership yang menunggu tindak lanjut SPV.',
+          'Pengajuan perubahan untuk membership ini sudah menunggu tindak lanjut SPV.',
+          409,
+        );
+      }
+      if (result.duplicatePendingRequest) {
+        throw new CustomerPortalError(
+          'Pengajuan perubahan untuk membership ini sudah menunggu tindak lanjut SPV.',
           409,
         );
       }

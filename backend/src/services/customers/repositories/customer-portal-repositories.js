@@ -409,7 +409,7 @@ const createMembershipRequest = async ({
 
     if (requestMode === 'replace') {
       const targetMembership = await client.query(
-        `SELECT id
+        `SELECT id, membership_package_id AS "packageId"
          FROM customer_memberships
          WHERE id = $1
            AND customer_id = $2
@@ -422,6 +422,10 @@ const createMembershipRequest = async ({
       if (!targetMembership.rowCount) {
         await client.query('ROLLBACK');
         return { invalidOption: true };
+      }
+      if (targetMembership.rows[0].packageId === packageId) {
+        await client.query('ROLLBACK');
+        return { duplicateActivePackage: true };
       }
     } else {
       const duplicateMemberships = await client.query(
@@ -453,18 +457,6 @@ const createMembershipRequest = async ({
       }
     }
 
-    const pendingResult = await client.query(
-      `SELECT id
-       FROM customer_membership_requests
-       WHERE customer_id = $1 AND status = 'pending'
-       LIMIT 1`,
-      [customerResult.rows[0].id],
-    );
-    if (pendingResult.rowCount) {
-      await client.query('ROLLBACK');
-      return { pendingRequestExists: true };
-    }
-
     const requestResult = await client.query(
       `INSERT INTO customer_membership_requests
          (customer_id, gym_location_id, package_id, trainer_id,
@@ -493,7 +485,7 @@ const createMembershipRequest = async ({
     };
   } catch (error) {
     await client.query('ROLLBACK');
-    if (error.code === '23505') return { pendingRequestExists: true };
+    if (error.code === '23505') return { duplicatePendingRequest: true };
     throw error;
   } finally {
     client.release();
@@ -915,6 +907,35 @@ const findPortalDashboardByUserId = async (userId) => {
                AND ${historicalMembershipScheduleConditions}
            )
        ) AS "lastVisitAt",
+       (
+         SELECT COALESCE(
+           jsonb_agg(
+             jsonb_build_object(
+           'id', request.id,
+           'status', request.status,
+           'createdAt', request.created_at,
+           'locationId', location.id,
+           'locationName', location.name,
+           'packageId', package.id,
+           'packageName', package.name,
+           'usageType', package.usage_type,
+           'requestMode', request.request_mode,
+           'targetMembershipId', request.target_membership_id,
+           'trainerId', trainer.id,
+           'trainerName', trainer.name,
+           'trainerSpecialization', trainer.specialization
+             )
+             ORDER BY request.created_at DESC, request.id DESC
+           ),
+           '[]'::jsonb
+         )
+         FROM customer_membership_requests request
+         JOIN gym_locations location ON location.id = request.gym_location_id
+         JOIN schedule_packages package ON package.id = request.package_id
+         LEFT JOIN schedule_trainers trainer ON trainer.id = request.trainer_id
+         WHERE request.customer_id = linked_customer.id
+           AND request.status IN ('pending', 'cancelled', 'approved', 'rejected')
+       ) AS "membershipRequests",
        (
          SELECT jsonb_build_object(
            'id', request.id,

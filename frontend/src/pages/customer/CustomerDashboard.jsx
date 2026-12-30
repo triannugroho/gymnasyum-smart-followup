@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Activity, CalendarDays, IdCard } from 'lucide-react';
 import {
   bookCustomerPortalSchedule,
@@ -53,10 +53,23 @@ function CustomerDashboard() {
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
   const [isSubmittingRequest, setIsSubmittingRequest] = useState(false);
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
+  const [cancelRequestId, setCancelRequestId] = useState('');
   const [isCancellingRequest, setIsCancellingRequest] = useState(false);
   const [requestError, setRequestError] = useState('');
   const [requestMessage, setRequestMessage] = useState('');
-  const hasPendingRequest = dashboard?.membershipRequest?.status === 'pending';
+  const pendingRequests = dashboard?.membershipRequests?.filter(
+    (request) => request.status === 'pending',
+  ) || (
+    dashboard?.membershipRequest?.status === 'pending'
+      ? [dashboard.membershipRequest]
+      : []
+  );
+  const hasPendingRequest = pendingRequests.length > 0;
+  const activeMemberships = useMemo(() => memberships.filter(
+    (membership) => membership.isCurrent
+      && (membership.remainingSessions === null
+        || membership.remainingSessions > 0),
+  ), [memberships]);
   const schedulePageCount = Math.ceil(schedules.length / schedulePageSize);
   const activeSchedulePage = Math.min(
     schedulePage,
@@ -153,10 +166,17 @@ function CustomerDashboard() {
     getCustomerPortalMembershipOptions(selectedLocationId)
       .then((data) => {
         if (active) {
-          setMembershipOptions(data.options?.packages || []);
+          const packages = data.options?.packages || [];
+          setMembershipOptions(packages);
           setClassOptions(data.options?.classes || []);
           setTrainers(data.options?.trainers || []);
           setMembershipOptionsLocationId(selectedLocationId);
+          setSelectedPackage(packages.find((packageOption) => (
+            !activeMemberships.some((membership) => (
+              membership.packageId === packageOption.id
+              && membership.locationId === selectedLocationId
+            ))
+          )) || null);
         }
       })
       .catch((error) => {
@@ -165,7 +185,12 @@ function CustomerDashboard() {
     return () => {
       active = false;
     };
-  }, [isPickerOpen, membershipOptionsLocationId, selectedLocationId]);
+  }, [
+    activeMemberships,
+    isPickerOpen,
+    membershipOptionsLocationId,
+    selectedLocationId,
+  ]);
 
   const optionsLoading = Boolean(
     isPickerOpen
@@ -280,19 +305,26 @@ function CustomerDashboard() {
           : {}),
       });
       const location = locations.find((item) => item.id === selectedLocationId);
+      const createdRequest = {
+        ...data.request,
+        locationName: location?.name || '',
+        packageName: selectedPackage.name,
+        usageType: selectedPackage.usageType,
+        requestMode: membershipRequestMode,
+        targetMembershipId,
+        trainerId: trainer,
+        trainerName: previewSchedules.find((item) => item.trainerId === trainer)?.trainerName
+          || trainers.find((item) => item.id === trainer)?.name,
+      };
       setDashboard((current) => ({
         ...current,
-        membershipRequest: {
-          ...data.request,
-          locationName: location?.name || '',
-          packageName: selectedPackage.name,
-          usageType: selectedPackage.usageType,
-          requestMode: membershipRequestMode,
-          targetMembershipId,
-          trainerId: trainer,
-          trainerName: previewSchedules.find((item) => item.trainerId === trainer)?.trainerName
-            || trainers.find((item) => item.id === trainer)?.name,
-        },
+        membershipRequest: createdRequest,
+        membershipRequests: [
+          createdRequest,
+          ...(current?.membershipRequests || []).filter(
+            (request) => request.id !== createdRequest.id,
+          ),
+        ],
       }));
       setRequestMessage(t('Pengajuan terkirim dan menunggu tindak lanjut SPV.'));
       setIsPickerOpen(false);
@@ -306,8 +338,8 @@ function CustomerDashboard() {
   };
 
   const handleCancelMembershipRequest = async () => {
-    const requestId = dashboard?.membershipRequest?.id;
-    if (!requestId || !hasPendingRequest) return;
+    const requestId = cancelRequestId;
+    if (!requestId) return;
     setIsCancellingRequest(true);
     setRequestError('');
     setRequestMessage('');
@@ -316,15 +348,21 @@ function CustomerDashboard() {
       setDashboard((current) => ({
         ...current,
         membershipRequest: {
-          ...current.membershipRequest,
+          ...(current?.membershipRequest || {}),
           ...data.request,
           status: 'cancelled',
         },
+        membershipRequests: (current?.membershipRequests || []).map((request) => (
+          request.id === requestId
+            ? { ...request, ...data.request, status: 'cancelled' }
+            : request
+        )),
       }));
       setRequestMessage(
         t('Pengajuan membership dibatalkan. Anda dapat memilih paket kembali.'),
       );
       setIsCancelModalOpen(false);
+      setCancelRequestId('');
     } catch (error) {
       setRequestError(error.message);
     } finally {
@@ -356,26 +394,11 @@ function CustomerDashboard() {
     }
   };
 
-  const activeMemberships = memberships.filter(
-    (membership) => membership.isCurrent
-      && (membership.remainingSessions === null
-        || membership.remainingSessions > 0),
-  );
-  const membershipRequestStatus = dashboard?.membershipRequest?.status;
-  const showMembershipRequestStatus = Boolean(
-    dashboard?.membershipRequest
-    && !(
-      dashboard.membershipRequest.status === 'cancelled'
-      && activeMemberships.length > 0
-      && !hasPendingRequest
-    ),
-  );
-  const membershipRequestStatusClass = {
-    pending: 'pending',
-    cancelled: 'cancelled',
-    approved: 'approved',
-    rejected: 'rejected',
-  }[membershipRequestStatus] || 'completed';
+  const membershipRequests = (
+    dashboard?.membershipRequests || (
+      dashboard?.membershipRequest ? [dashboard.membershipRequest] : []
+    )
+  ).filter((request) => request.status === 'pending');
   const getScheduleLocation = (schedule) => {
     const matchingMembership = activeMemberships.find((membership) => (
       schedule.type === 'group_class'
@@ -443,12 +466,11 @@ function CustomerDashboard() {
                 className="customer-dashboard__primary-button"
                 type="button"
                 onClick={() => openMembershipPicker('add')}
-                disabled={hasPendingRequest}
               >
                 {t('+ Tambah Paket atau Kelas')}
               </button>
             </div>
-            {activeMemberships.length === 0 && !hasPendingRequest ? (
+            {activeMemberships.length === 0 ? (
               <p className="customer-dashboard__empty-state">
                 {t('Belum ada membership aktif.')}
               </p>
@@ -491,7 +513,9 @@ function CustomerDashboard() {
                         className="customer-dashboard__secondary-button"
                         type="button"
                         onClick={() => openMembershipPicker('replace', membership)}
-                        disabled={hasPendingRequest}
+                        disabled={pendingRequests.some(
+                          (request) => request.targetMembershipId === membership.id,
+                        )}
                       >
                         {t('Ganti / Perpanjang')}
                       </button>
@@ -499,69 +523,66 @@ function CustomerDashboard() {
                   ))}
               </div>
             )}
-            {showMembershipRequestStatus && (
-              <div
-                className={`customer-dashboard__request-status customer-dashboard__request-status--${membershipRequestStatusClass}`}
-                role="status"
-              >
-                <div className="customer-dashboard__request-info">
-                  <strong>
-                    {dashboard.membershipRequest.status === 'pending'
-                      ? t('Pengajuan membership menunggu tindak lanjut SPV.')
-                      : dashboard.membershipRequest.status === 'cancelled'
-                        ? t('Pengajuan membership dibatalkan.')
-                        : dashboard.membershipRequest.status === 'approved'
-                          ? t('Pengajuan disetujui. Membership Anda aktif.')
-                          : dashboard.membershipRequest.status === 'rejected'
-                            ? t('Pengajuan ditolak. Anda dapat mengajukan paket kembali.')
-                            : t('Pengajuan membership sudah ditindaklanjuti SPV.')}
-                  </strong>
-                  <span>
-                    {dashboard.membershipRequest.requestMode === 'replace'
-                      ? t('Ganti membership tertentu')
-                      : t('Tambah membership baru')}
-                    {' · '}
-                    {dashboard.membershipRequest.packageName}
-                    {dashboard.membershipRequest.usageType && (
-                      <>
-                        {' · '}
-                        {t(`membership.type.${dashboard.membershipRequest.usageType}`)}
-                      </>
-                    )}
-                    {' · '}
-                    {dashboard.membershipRequest.locationName}
-                  </span>
-                  {dashboard.membershipRequest.trainerName && (
+            {membershipRequests.map((request) => {
+              const statusClass = {
+                pending: 'pending',
+                cancelled: 'cancelled',
+                approved: 'approved',
+                rejected: 'rejected',
+              }[request.status] || 'completed';
+              return (
+                <div
+                  className={`customer-dashboard__request-status customer-dashboard__request-status--${statusClass}`}
+                  role="status"
+                  key={request.id}
+                >
+                  <div className="customer-dashboard__request-info">
+                    <strong>
+                      {request.status === 'pending'
+                        ? t('Pengajuan membership menunggu tindak lanjut SPV.')
+                        : request.status === 'cancelled'
+                          ? t('Pengajuan membership dibatalkan.')
+                          : request.status === 'approved'
+                            ? t('Pengajuan disetujui. Membership Anda aktif.')
+                            : request.status === 'rejected'
+                              ? t('Pengajuan ditolak. Anda dapat mengajukan paket kembali.')
+                              : t('Pengajuan membership sudah ditindaklanjuti SPV.')}
+                    </strong>
                     <span>
-                      {t('Trainer')}: {dashboard.membershipRequest.trainerName}
-                      {dashboard.membershipRequest.trainerSpecialization
-                        && dashboard.membershipRequest.usageType !== 'group_class'
-                        ? ` · ${dashboard.membershipRequest.trainerSpecialization}`
-                        : ''}
+                      {request.requestMode === 'replace'
+                        ? t('Ganti membership tertentu')
+                        : t('Tambah membership baru')}
+                      {' · '}
+                      {request.packageName}
+                      {request.usageType && (
+                        <>
+                          {' · '}
+                          {t(`membership.type.${request.usageType}`)}
+                        </>
+                      )}
+                      {' · '}
+                      {request.locationName}
                     </span>
+                  </div>
+                  {request.status === 'pending' && (
+                    <button
+                      className="customer-dashboard__cancel-request-button"
+                      type="button"
+                      onClick={() => {
+                        setCancelRequestId(request.id);
+                        setRequestError('');
+                        setIsCancelModalOpen(true);
+                      }}
+                    >
+                      {t('Batalkan pengajuan')}
+                    </button>
                   )}
                 </div>
-                {dashboard.membershipRequest.status === 'pending' && (
-                  <button
-                    className="customer-dashboard__cancel-request-button"
-                    type="button"
-                    onClick={() => {
-                      setRequestError('');
-                      setIsCancelModalOpen(true);
-                    }}
-                  >
-                    {t('Batalkan pengajuan')}
-                  </button>
-                )}
-              </div>
-            )}
+              );
+            })}
             {requestMessage && <p className="customer-dashboard__notice" role="status">{requestMessage}</p>}
             {requestError && <p className="customer-dashboard__notice customer-dashboard__notice--error" role="alert">{t(requestError)}</p>}
-            <div className="customer-dashboard__membership-actions">
-              {hasPendingRequest && (
-                <span>{t('Satu pengajuan membership Anda sedang menunggu tindak lanjut.')}</span>
-              )}
-            </div>
+            <div className="customer-dashboard__membership-actions" />
           </section>
 
           <section className="customer-dashboard__section" aria-labelledby="customer-schedules-title">
@@ -684,7 +705,6 @@ function CustomerDashboard() {
             onClick={handleMembershipRequest}
             disabled={
               isSubmittingRequest
-              || hasPendingRequest
               || (pickerTab === 'package' ? !selectedPackage : (
                 !selectedClass || !selectedScheduleId
               ))
@@ -770,11 +790,13 @@ function CustomerDashboard() {
                 membershipOptions.length ? (
                   <div className="customer-dashboard__package-options">
                     {membershipOptions.map((packageOption) => {
-                      const duplicateActivePackage = membershipRequestMode === 'add'
-                        && activeMemberships.some((membership) => (
-                          membership.packageId === packageOption.id
-                          && membership.locationId === selectedLocationId
-                        ));
+                      const activeMembership = activeMemberships.find((membership) => (
+                        membership.packageId === packageOption.id
+                        && membership.locationId === selectedLocationId
+                      ));
+                      const isCurrentMembership = membershipRequestMode === 'replace'
+                        && activeMembership?.id === targetMembershipId;
+                      const duplicateActivePackage = Boolean(activeMembership);
                       const isSelected = selectedPackage?.id === packageOption.id;
                       return (
                         <button
@@ -802,8 +824,10 @@ function CustomerDashboard() {
                               )}
                           </span>
                           <span>
-                            {duplicateActivePackage
-                              ? t('Paket ini sudah aktif')
+                            {isCurrentMembership
+                              ? t('Paket saat ini')
+                              : duplicateActivePackage
+                                ? t('Sudah aktif')
                               : t(isSelected ? 'Dipilih' : 'Pilih paket')}
                           </span>
                         </button>
@@ -933,7 +957,7 @@ function CustomerDashboard() {
             className="customer-dashboard__cancel-request-button"
             type="button"
             onClick={handleCancelMembershipRequest}
-            disabled={isCancellingRequest || !hasPendingRequest}
+            disabled={isCancellingRequest || !cancelRequestId}
           >
             {isCancellingRequest
               ? t('Membatalkan pengajuan...')
@@ -943,8 +967,12 @@ function CustomerDashboard() {
       >
         <div className="customer-dashboard__confirmation">
           <p>{t('Pengajuan ini akan dibatalkan dan tidak lagi muncul pada antrean SPV.')}</p>
-          <strong>{dashboard?.membershipRequest?.packageName}</strong>
-          <span>{dashboard?.membershipRequest?.locationName}</span>
+          <strong>
+            {pendingRequests.find((request) => request.id === cancelRequestId)?.packageName}
+          </strong>
+          <span>
+            {pendingRequests.find((request) => request.id === cancelRequestId)?.locationName}
+          </span>
           <small>{t('Anda dapat memilih cabang, paket, atau trainer kembali setelah pembatalan.')}</small>
           {requestError && (
             <p className="customer-dashboard__notice customer-dashboard__notice--error" role="alert">
