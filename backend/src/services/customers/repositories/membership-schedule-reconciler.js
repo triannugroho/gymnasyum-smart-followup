@@ -448,8 +448,7 @@ const allocateFutureBookingsForMembership = async (
       `INSERT INTO schedule_members (schedule_id, customer_id, membership_id)
        VALUES ($1, $2, $3)
        ON CONFLICT (schedule_id, customer_id) WHERE removed_at IS NULL
-       DO UPDATE SET membership_id = EXCLUDED.membership_id
-       WHERE schedule_members.membership_id IS DISTINCT FROM EXCLUDED.membership_id
+       DO NOTHING
        RETURNING schedule_id`,
       [candidate.id, customerId, membershipId],
     );

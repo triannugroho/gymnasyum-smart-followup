@@ -665,7 +665,7 @@ const processMembershipRequest = async (
       return { invalidOption: true };
     }
 
-    let replacedMemberships = [];
+    let replacedMembership;
     if (request.requestMode === 'replace') {
       const membershipResult = await client.query(
         `SELECT membership.id,
@@ -692,62 +692,47 @@ const processMembershipRequest = async (
         await client.query('ROLLBACK');
         return { invalidOption: true };
       }
-      replacedMemberships = membershipResult.rows;
-      if (replacedMemberships.length) {
-        await client.query(
-          `UPDATE customer_memberships
-           SET status = 'inactive', updated_at = NOW()
-           WHERE id = ANY($1::uuid[])`,
-          [replacedMemberships.map(({ id }) => id)],
-        );
-        for (const membership of replacedMemberships) {
-          await reconcileFutureBookingsForMembership(client, {
-            customerId: request.customerId,
-            locationId: membership.locationId,
-            membershipId: membership.id,
-            packageId: membership.packageId,
-            packageType: membership.packageType,
-            membershipClassId: membership.classId,
-            membershipStart: membership.membershipStart,
-            membershipEnd: membership.membershipEnd,
-            sessionUsageStartedAt: membership.sessionUsageStartedAt,
-            gender: request.gender,
-            remainingSessions: 0,
-          });
-        }
-      }
-    } else {
-      const duplicateMemberships = await client.query(
-        `SELECT membership.id
-         FROM customer_memberships membership
-         WHERE membership.customer_id = $1
-           AND membership.gym_location_id = $2
-           AND membership.membership_package_id = $3
-           AND membership.status = 'active'
-           AND (
-             membership.membership_start IS NULL
-             OR membership.membership_start
-               <= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
-           )
-           AND membership.membership_end
-             >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
-         FOR UPDATE`,
-        [request.customerId, request.locationId, request.packageId],
-      );
-      for (const duplicate of duplicateMemberships.rows) {
-        const remainingSessions = await getRemainingSessionsForMembership(
-          client,
-          duplicate.id,
-        );
-        if (remainingSessions === null || remainingSessions > 0) {
-          await client.query('ROLLBACK');
-          return { duplicateActivePackage: true };
-        }
-      }
+      [replacedMembership] = membershipResult.rows;
+      await reconcileFutureBookingsForMembership(client, {
+        customerId: request.customerId,
+        locationId: replacedMembership.locationId,
+        membershipId: replacedMembership.id,
+        packageId: replacedMembership.packageId,
+        packageType: replacedMembership.packageType,
+        membershipClassId: replacedMembership.classId,
+        membershipStart: replacedMembership.membershipStart,
+        membershipEnd: replacedMembership.membershipEnd,
+        sessionUsageStartedAt: replacedMembership.sessionUsageStartedAt,
+        gender: request.gender,
+        remainingSessions: 0,
+      });
     }
 
     const membershipResult = await client.query(
-      `      WITH approval_date AS (
+      replacedMembership
+        ? `UPDATE customer_memberships
+           SET gym_location_id = $2,
+             membership_package_id = $3,
+             membership_class_id = $7,
+             trainer_id = $4,
+             membership_start = approval_date.start_date,
+             membership_end = (approval_date.start_date + INTERVAL '1 year')::date,
+             session_quota = $5,
+             status = 'active',
+             updated_at = NOW(),
+             session_usage_started_at = approval_date.started_at,
+             package_name_snapshot = NULL
+           FROM (
+             SELECT clock_timestamp() AS started_at,
+               (clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date AS start_date
+           ) approval_date
+           WHERE id = $8
+             AND customer_id = $1
+           RETURNING id,
+             membership_start::text AS "membershipStart",
+             membership_end::text AS "membershipEnd",
+             session_usage_started_at AS "sessionUsageStartedAt"`
+        : `WITH approval_date AS (
          SELECT activation.started_at,
            (activation.started_at AT TIME ZONE 'Asia/Jakarta')::date
              AS start_date
@@ -767,15 +752,26 @@ const processMembershipRequest = async (
          membership_start::text AS "membershipStart",
          membership_end::text AS "membershipEnd",
          session_usage_started_at AS "sessionUsageStartedAt"`,
-      [
-        request.customerId,
-        request.locationId,
-        optionResult.rows[0].packageId || request.packageId,
-        request.trainerId,
-        optionResult.rows[0].session_quota,
-        supervisorId,
-        request.targetClassId,
-      ],
+      replacedMembership
+          ? [
+            request.customerId,
+            request.locationId,
+            optionResult.rows[0].packageId || request.packageId,
+            request.trainerId,
+            optionResult.rows[0].session_quota,
+            supervisorId,
+            request.targetClassId,
+            replacedMembership.id,
+          ]
+          : [
+            request.customerId,
+            request.locationId,
+            optionResult.rows[0].packageId || request.packageId,
+            request.trainerId,
+            optionResult.rows[0].session_quota,
+            supervisorId,
+            request.targetClassId,
+          ],
     );
 
     const membership = membershipResult.rows[0];

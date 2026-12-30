@@ -52,3 +52,62 @@ test('runtime app role can update schedule membership links used during approval
     await client.end();
   }
 });
+
+test('active memberships can share one customer, location, and package', {
+  skip: !isLocalDatabase
+    || !process.env.PGPASSWORD
+    ? 'Local gymnasyum_db owner credentials are required.'
+    : false,
+}, async () => {
+  const client = new pg.Client({
+    host: process.env.PGHOST,
+    port: Number(process.env.PGPORT),
+    user: process.env.PGUSER,
+    password: process.env.PGPASSWORD,
+    database: process.env.PGDATABASE,
+  });
+  await client.connect();
+  try {
+    await client.query('BEGIN');
+    const source = await client.query(
+      `SELECT customer_id, gym_location_id, membership_package_id,
+         membership_class_id, trainer_id, membership_start, membership_end,
+         session_quota, created_by, session_usage_started_at
+       FROM customer_memberships
+       WHERE status = 'active'
+         AND gym_location_id IS NOT NULL
+         AND membership_package_id IS NOT NULL
+       LIMIT 1`,
+    );
+    if (!source.rowCount) {
+      await client.query('ROLLBACK');
+      return;
+    }
+
+    const result = await client.query(
+      `INSERT INTO customer_memberships (
+         customer_id, gym_location_id, membership_package_id,
+         membership_class_id, trainer_id, membership_start, membership_end,
+         session_quota, status, created_by, session_usage_started_at
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active', $9, $10)
+       RETURNING id`,
+      [
+        source.rows[0].customer_id,
+        source.rows[0].gym_location_id,
+        source.rows[0].membership_package_id,
+        source.rows[0].membership_class_id,
+        source.rows[0].trainer_id,
+        source.rows[0].membership_start,
+        source.rows[0].membership_end,
+        source.rows[0].session_quota,
+        source.rows[0].created_by,
+        source.rows[0].session_usage_started_at,
+      ],
+    );
+    assert.equal(result.rowCount, 1);
+    await client.query('ROLLBACK');
+  } finally {
+    await client.end();
+  }
+});
