@@ -328,13 +328,16 @@ const getMemberScheduleUsage = async (client, branch, member) => {
     `SELECT COUNT(DISTINCT attendance.id)::int AS count
      FROM attendances attendance
      JOIN schedules schedule ON schedule.id = attendance.schedule_id
-     JOIN schedule_packages schedule_package
+     LEFT JOIN schedule_packages schedule_package
        ON schedule_package.id = schedule.package_id
      WHERE attendance.customer_id = $1
        AND attendance.status IN ('present', 'late')
        AND schedule.gym_location_id = $2
        AND schedule.type = $3
-       AND schedule_package.usage_type = $3
+       AND (
+         schedule.package_id IS NULL
+         OR schedule_package.usage_type = $3
+       )
        AND (
          $3 <> 'group_class'
          OR $4::uuid IS NULL

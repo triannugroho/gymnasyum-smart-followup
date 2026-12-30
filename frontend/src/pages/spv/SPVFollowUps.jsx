@@ -553,11 +553,17 @@ function SPVFollowUps({
                 <div className="spv-membership-request__details">
                   <strong>{request.customerName}</strong>
                   <span>{request.phone}</span>
-                  <span>{request.packageName}</span>
+                  <span>
+                    {request.packageName}
+                    {request.usageType
+                      ? ` · ${t(`membership.type.${request.usageType}`)}`
+                      : ''}
+                  </span>
                   {request.trainerName && (
                     <span>
                       {t('Trainer')}: {request.trainerName}
                       {request.trainerSpecialization
+                        && request.usageType !== 'group_class'
                         ? ` · ${request.trainerSpecialization}`
                         : ''}
                     </span>
@@ -1013,6 +1019,9 @@ function SPVFollowUps({
             <strong>{membershipRequestDecision.request.customerName}</strong>
             <span>
               {membershipRequestDecision.request.packageName}
+              {membershipRequestDecision.request.usageType
+                ? ` · ${t(`membership.type.${membershipRequestDecision.request.usageType}`)}`
+                : ''}
               {' · '}
               {membershipRequestDecision.request.locationName}
             </span>

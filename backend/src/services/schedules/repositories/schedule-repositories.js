@@ -134,6 +134,22 @@ const validateMemberships = async (
      LEFT JOIN schedule_packages package
        ON package.id = membership.membership_package_id
      WHERE customer.id = ANY($1::uuid[])
+       AND NOT (
+         $3 = 'group_class'
+         AND $4::uuid IS NOT NULL
+         AND LOWER(COALESCE(customer.gender, '')) <> 'female'
+         AND EXISTS (
+           SELECT 1
+           FROM schedule_classes restricted_class
+           WHERE restricted_class.id = $4
+             AND (
+               LOWER(restricted_class.name) LIKE '%women only%'
+               OR LOWER(restricted_class.name) LIKE '%woman only%'
+               OR LOWER(restricted_class.name) LIKE '%women-only%'
+               OR LOWER(restricted_class.name) LIKE '%woman-only%'
+             )
+         )
+       )
        AND (
          (
            $3 = 'group_class'
@@ -206,6 +222,7 @@ const getMemberScheduleStates = async (
          membership.customer_id,
          membership.gym_location_id,
          membership.membership_class_id,
+         membership.membership_package_id,
          membership.membership_start,
          membership.membership_end,
          package.usage_type,
@@ -257,6 +274,8 @@ const getMemberScheduleStates = async (
      SELECT membership.customer_id AS "customerId",
        membership.session_quota AS "sessionQuota",
        membership.membership_class_id AS "membershipClassId",
+     membership.membership_package_id AS "membershipPackageId",
+     membership.usage_type AS "packageType",
        COALESCE((
          SELECT COUNT(DISTINCT attendance.id)::int
          FROM attendances attendance
@@ -292,7 +311,9 @@ const getMemberScheduleStates = async (
        schedule.ends_at AS "endsAt",
        schedule.gym_location_id AS "scheduleLocationId",
        schedule.type AS "scheduleType",
-       schedule.class_id AS "scheduleClassId"
+       schedule.class_id AS "scheduleClassId",
+       schedule.package_id AS "schedulePackageId",
+       schedule_package.usage_type AS "schedulePackageType"
      FROM eligible_memberships membership
      LEFT JOIN schedules schedule
        ON schedule.status = 'scheduled'
@@ -309,12 +330,17 @@ const getMemberScheduleStates = async (
              AND schedule_member.removed_at IS NULL
          )
        )
+     LEFT JOIN schedule_packages schedule_package
+       ON schedule_package.id = schedule.package_id
      ORDER BY membership.customer_id, schedule.starts_at`,
     [ids, type, classId || null, packageId || null, locationId, excludedScheduleId || null],
   );
   const states = new Map(ids.map((id) => [id, {
     sessionQuota: null,
     completedSessions: 0,
+    membershipClassId: null,
+    membershipPackageId: null,
+    packageType: null,
     scheduledSessions: [],
   }]));
   const resolvedCustomers = new Set();
@@ -323,6 +349,9 @@ const getMemberScheduleStates = async (
     resolvedCustomers.add(row.customerId);
     state.sessionQuota = row.sessionQuota;
     state.completedSessions = row.completedSessions;
+    state.membershipClassId = row.membershipClassId;
+    state.membershipPackageId = row.membershipPackageId;
+    state.packageType = row.packageType;
     if (row.scheduleId) {
       state.scheduledSessions.push({
         id: row.scheduleId,
@@ -331,9 +360,18 @@ const getMemberScheduleStates = async (
         countsTowardQuota: row.scheduleLocationId === locationId
           && row.scheduleType === type
           && (
+            row.schedulePackageId == null
+            || row.schedulePackageType === state.packageType
+          )
+          && (
             type !== 'group_class'
             || row.membershipClassId == null
             || row.scheduleClassId === row.membershipClassId
+          )
+          && (
+            type !== 'personal_training'
+            || row.schedulePackageId == null
+            || row.schedulePackageId === state.membershipPackageId
           ),
       });
     }

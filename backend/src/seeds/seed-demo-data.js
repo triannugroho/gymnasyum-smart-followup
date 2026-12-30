@@ -6,6 +6,7 @@ import pg from 'pg';
 import '../config/environment.js';
 import { resolveDatabaseProvisioningConfig } from '../config/database-provisioning-config.js';
 import RecommendationService from '../services/followups/services/recommendation-service.js';
+import ReminderSchedulerService from '../services/reminders/services/reminder-scheduler-service.js';
 import { normalizeCustomerPhone } from '../utils/customer-phone.js';
 import { seedFollowupRecommendationFixtures } from './followup-recommendation-fixtures.js';
 import { demoMembers as demoMemberFixtures } from './demo-members.js';
@@ -534,6 +535,55 @@ const addScheduleMember = async (client, scheduleId, customerId) => {
      DO UPDATE SET removed_at = NULL`,
     [scheduleId, customerId],
   );
+};
+
+const isFixtureBooking = (schedule) => (
+  schedule.sourceType === 'fixture'
+  && schedule.participantSourceType === 'fixture'
+);
+
+const removeFixtureBooking = async (client, memberId, schedule) => {
+  const memberLink = await client.query(
+    `UPDATE schedule_members
+     SET removed_at = NOW()
+     WHERE schedule_id = $1
+       AND customer_id = $2
+       AND removed_at IS NULL
+       AND source_type = 'fixture'`,
+    [schedule.id, memberId],
+  );
+  const scheduleLink = await client.query(
+    `UPDATE schedules
+     SET customer_id = NULL,
+         status = CASE
+           WHEN type = 'personal_training'
+             AND NOT EXISTS (
+               SELECT 1
+               FROM schedule_members member
+               WHERE member.schedule_id = schedules.id
+                 AND member.removed_at IS NULL
+             )
+           THEN 'cancelled'
+           ELSE status
+         END,
+         updated_at = NOW()
+     WHERE id = $1
+       AND customer_id = $2
+       AND source_type = 'fixture'
+     RETURNING id, status`,
+    [schedule.id, memberId],
+  );
+  if (!memberLink.rowCount && !scheduleLink.rowCount) {
+    throw new Error(`Could not remove stale demo booking ${schedule.id}.`);
+  }
+  for (const row of scheduleLink.rows) {
+    if (row.status === 'cancelled') {
+      await ReminderSchedulerService.reconcileScheduleReminders(
+        client,
+        row.id,
+      );
+    }
+  }
 };
 
 const addAttendance = async (
@@ -1134,15 +1184,34 @@ const seedDemoData = async () => {
            schedule.starts_at AS "startsAt",
            schedule.ends_at AS "endsAt",
            schedule.gym_location_id AS "gymLocationId",
+           schedule.customer_id AS "customerId",
            schedule.type,
            schedule.class_id AS "classId",
-           schedule_class.name AS "className"
+           schedule_class.name AS "className",
+           schedule.package_id AS "packageId",
+           schedule_package.usage_type AS "packageType",
+           schedule.source_type AS "sourceType",
+           CASE
+             WHEN schedule.customer_id = $1 THEN schedule.source_type
+             ELSE schedule_member.source_type
+           END AS "participantSourceType"
          FROM schedules schedule
+         LEFT JOIN schedule_members schedule_member
+           ON schedule_member.schedule_id = schedule.id
+           AND schedule_member.customer_id = $1
+           AND schedule_member.removed_at IS NULL
          LEFT JOIN schedule_classes schedule_class
            ON schedule_class.id = schedule.class_id
+         LEFT JOIN schedule_packages schedule_package
+           ON schedule_package.id = schedule.package_id
          WHERE schedule.status = 'scheduled'
            AND schedule.deleted_at IS NULL
            AND schedule.ends_at > NOW()
+           AND (
+             $2::date IS NULL
+             OR (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date >= $2
+           )
+           AND (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date <= $3
            AND (
              schedule.customer_id = $1
              OR EXISTS (
@@ -1154,7 +1223,11 @@ const seedDemoData = async () => {
              )
            )
          ORDER BY schedule.starts_at`,
-        [customer.rows[0].id],
+        [
+          customer.rows[0].id,
+          membership.membership_start,
+          membership.membership_end,
+        ],
       );
       const nonDemoAttendanceResult = await client.query(
         `SELECT COUNT(DISTINCT attendance.id)::int AS count
@@ -1173,6 +1246,15 @@ const seedDemoData = async () => {
              OR (
                $5 = 'personal_training'
                AND schedule.type = 'personal_training'
+             )
+           )
+           AND (
+             schedule.package_id IS NULL
+             OR EXISTS (
+               SELECT 1
+               FROM schedule_packages attended_package
+               WHERE attended_package.id = schedule.package_id
+                 AND attended_package.usage_type = $5
              )
            )
            AND (
@@ -1198,6 +1280,15 @@ const seedDemoData = async () => {
         (schedule) => (
           schedule.gymLocationId === location.id
           && schedule.type === membership.usage_type
+          && (
+            schedule.packageId == null
+            || schedule.packageType === membership.usage_type
+          )
+          && (
+            membership.usage_type !== 'personal_training'
+            || schedule.packageId == null
+            || schedule.packageId === customer.rows[0].membership_package_id
+          )
           && (
             membership.usage_type !== 'group_class'
             || (
@@ -1235,6 +1326,8 @@ const seedDemoData = async () => {
         membership_package_type: membership.usage_type,
         membership_class_id: membership.membership_class_id,
         membership_trainer_id: membership.membership_trainer_id,
+        membership_start: membership.membership_start,
+        membership_end: membership.membership_end,
         session_quota: sessionQuota,
         completedSessions,
         historyAttendanceLimit,
@@ -1352,6 +1445,53 @@ const seedDemoData = async () => {
       }
     }
 
+    for (const member of members) {
+      if (!member.membership_current) continue;
+      const attendanceResult = await client.query(
+        `SELECT COUNT(DISTINCT attendance.id)::int AS count
+         FROM attendances attendance
+         JOIN schedules schedule
+           ON schedule.id = attendance.schedule_id
+         WHERE attendance.customer_id = $1
+           AND attendance.status IN ('present', 'late')
+           AND schedule.gym_location_id = $2
+           AND (
+             (
+               $3 = 'group_class'
+               AND schedule.type = 'group_class'
+               AND ($4::uuid IS NULL OR schedule.class_id = $4)
+             )
+             OR (
+               $3 = 'personal_training'
+               AND schedule.type = 'personal_training'
+             )
+           )
+           AND (
+             schedule.package_id IS NULL
+             OR EXISTS (
+               SELECT 1
+               FROM schedule_packages attended_package
+               WHERE attended_package.id = schedule.package_id
+                 AND attended_package.usage_type = $3
+             )
+           )
+           AND (
+             $5::date IS NULL
+             OR (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date >= $5
+           )
+           AND (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date <= $6`,
+        [
+          member.id,
+          member.gymLocationId,
+          member.membership_package_type,
+          member.membership_class_id,
+          member.membership_start,
+          member.membership_end,
+        ],
+      );
+      member.completedSessions = attendanceResult.rows[0].count;
+    }
+
     const upcomingGroupSchedules = [];
     for (const [locationIndex, gymLocation] of gymLocations.entries()) {
       const { trainers, groupClassCategories, venue } = scheduleMastersByLocation.get(
@@ -1435,15 +1575,27 @@ const seedDemoData = async () => {
             id: upcomingGroupOneId,
             startsAt: upcomingGroupOneStart,
             endsAt: new Date(upcomingGroupOneStart.getTime() + 60 * 60 * 1000),
+            gymLocationId: gymLocation.id,
+            type: 'group_class',
             classId: upcomingGroupOneCategory.classId,
             className: upcomingGroupOneCategory.className,
+            packageId: upcomingGroupOneCategory.packageId,
+            packageType: 'group_class',
+            sourceType: 'fixture',
+            participantSourceType: 'fixture',
           },
           {
             id: upcomingGroupTwoId,
             startsAt: upcomingGroupTwoStart,
             endsAt: new Date(upcomingGroupTwoStart.getTime() + 60 * 60 * 1000),
+            gymLocationId: gymLocation.id,
+            type: 'group_class',
             classId: upcomingGroupTwoCategory.classId,
             className: upcomingGroupTwoCategory.className,
+            packageId: upcomingGroupTwoCategory.packageId,
+            packageType: 'group_class',
+            sourceType: 'fixture',
+            participantSourceType: 'fixture',
           },
         ];
         const targetCount = Math.min(
@@ -1538,13 +1690,21 @@ const seedDemoData = async () => {
           reminder2hEnabled: index === 0,
         });
         await addScheduleMember(client, personalTrainingId, member.id);
-        member.upcomingSchedules.push({
+        const upcomingPersonalTraining = {
           id: personalTrainingId,
           startsAt,
           endsAt,
-        });
+          gymLocationId: member.gymLocationId,
+          type: 'personal_training',
+          classId: null,
+          packageId: personalTrainingPackage.id,
+          packageType: 'personal_training',
+          sourceType: 'fixture',
+          participantSourceType: 'fixture',
+        };
+        member.upcomingSchedules.push(upcomingPersonalTraining);
         member.currentUpcomingBookings.push({
-          id: personalTrainingId,
+          ...upcomingPersonalTraining,
           startsAt,
           endsAt,
         });
@@ -1559,6 +1719,52 @@ const seedDemoData = async () => {
           code: `personal-training-${index + 1}-${member.memberNumber}`,
         };
         personalTrainingSchedules.push(scheduleReminder);
+      }
+    }
+
+    for (const member of members) {
+      const remainingSessions = member.session_quota === null
+        ? Number.POSITIVE_INFINITY
+        : Math.max(0, member.session_quota - member.completedSessions);
+      const orderedBookings = [...member.currentUpcomingBookings].sort(
+        (left, right) => (
+          Number(isFixtureBooking(left)) - Number(isFixtureBooking(right))
+          || new Date(left.startsAt) - new Date(right.startsAt)
+        ),
+      );
+      const retainedBookings = [];
+      for (const schedule of orderedBookings) {
+        if (retainedBookings.length < remainingSessions) {
+          retainedBookings.push(schedule);
+          continue;
+        }
+        if (!isFixtureBooking(schedule)) {
+          throw new Error(
+            `A non-fixture booking exceeds the active package quota for ${member.id}.`,
+          );
+        }
+        await removeFixtureBooking(client, member.id, schedule);
+      }
+      const retainedIds = new Set(
+        retainedBookings.map(({ id }) => id),
+      );
+      const removedIds = new Set(
+        orderedBookings
+          .filter((schedule) => !retainedIds.has(schedule.id))
+          .map(({ id }) => id),
+      );
+      member.currentUpcomingBookings = retainedBookings;
+      member.upcomingSchedules = member.upcomingSchedules.filter(
+        (schedule) => !removedIds.has(schedule.id),
+      );
+      for (let index = personalTrainingSchedules.length - 1; index >= 0; index -= 1) {
+        const schedule = personalTrainingSchedules[index];
+        if (
+          schedule.member.id === member.id
+          && removedIds.has(schedule.scheduleId)
+        ) {
+          personalTrainingSchedules.splice(index, 1);
+        }
       }
     }
 

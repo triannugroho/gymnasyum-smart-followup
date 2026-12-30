@@ -1,4 +1,8 @@
 import pool from '../../../config/database.js';
+import {
+  getRemainingSessionsForMembership,
+  reconcileFutureBookingsForMembership,
+} from './membership-schedule-reconciler.js';
 
 const activeMembershipConditions = `
   membership.status = 'active'
@@ -9,42 +13,6 @@ const activeMembershipConditions = `
   )
   AND membership.membership_end
     >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
-`;
-
-const eligibleMembershipScheduleConditions = `
-  membership.gym_location_id = schedule.gym_location_id
-  AND (
-    membership.membership_start IS NULL
-    OR membership.membership_start
-      <= (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
-  )
-  AND membership.membership_end
-    >= (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
-  AND (
-    schedule.package_id IS NULL
-    OR EXISTS (
-      SELECT 1
-      FROM schedule_packages scheduled_package
-      WHERE scheduled_package.id = schedule.package_id
-        AND scheduled_package.usage_type = membership_package.usage_type
-    )
-  )
-  AND (
-    (
-      schedule.type = 'group_class'
-      AND (
-        membership.membership_class_id = schedule.class_id
-        OR (
-          membership.membership_class_id IS NULL
-          AND membership_package.usage_type = 'group_class'
-        )
-      )
-    )
-    OR (
-      schedule.type = 'personal_training'
-      AND membership_package.usage_type = 'personal_training'
-    )
-  )
 `;
 
 const historicalMembershipScheduleConditions = `
@@ -72,48 +40,163 @@ const historicalMembershipScheduleConditions = `
       AND membership_package.usage_type = 'personal_training'
     )
   )
+  AND (
+    schedule.package_id IS NULL
+    OR EXISTS (
+      SELECT 1
+      FROM schedule_packages scheduled_package
+      WHERE scheduled_package.id = schedule.package_id
+        AND scheduled_package.usage_type = membership_package.usage_type
+    )
+  )
 `;
 
-const eligibleScheduleConditions = `
-  schedule.status = 'scheduled'
-  AND schedule.deleted_at IS NULL
-  AND schedule.starts_at >= NOW()
-  AND (
-    schedule.customer_id = customer.id
-    OR EXISTS (
-      SELECT 1
-      FROM schedule_members schedule_member
-      WHERE schedule_member.schedule_id = schedule.id
-        AND schedule_member.customer_id = customer.id
-        AND schedule_member.removed_at IS NULL
-    )
-    OR EXISTS (
-      SELECT 1
-      FROM attendances attendance
-      WHERE attendance.schedule_id = schedule.id
-        AND attendance.customer_id = customer.id
-    )
-  )
-  AND NOT (
-    LOWER(COALESCE(customer.gender, '')) <> 'female'
-    AND EXISTS (
-      SELECT 1
-      FROM schedule_classes restricted_class
-      WHERE restricted_class.id = schedule.class_id
-        AND (
-          LOWER(restricted_class.name) LIKE '%women only%'
-          OR LOWER(restricted_class.name) LIKE '%woman only%'
+const customerUpcomingScheduleCtes = `
+  WITH linked_customer AS (
+    SELECT customer.id, customer.gender
+    FROM customers customer
+    WHERE customer.user_id = $1
+      AND customer.status = 'active'
+  ),
+  active_memberships AS (
+    SELECT membership.id AS membership_id,
+      membership.customer_id,
+      membership.gym_location_id,
+      membership.membership_class_id,
+      membership.membership_start,
+      membership.membership_end,
+      membership.created_at,
+      membership_package.usage_type,
+      COALESCE(
+        membership.session_quota,
+        membership_package.session_quota
+      ) AS session_quota,
+      COALESCE((
+        SELECT COUNT(DISTINCT attendance.id)::int
+        FROM attendances attendance
+        JOIN schedules schedule
+          ON schedule.id = attendance.schedule_id
+        WHERE attendance.customer_id = membership.customer_id
+          AND attendance.status IN ('present', 'late')
+          AND ${historicalMembershipScheduleConditions}
+      ), 0) AS used_sessions,
+      customer.gender
+    FROM customer_memberships membership
+    JOIN linked_customer customer
+      ON customer.id = membership.customer_id
+    JOIN schedule_packages membership_package
+      ON membership_package.id = membership.membership_package_id
+    WHERE ${activeMembershipConditions}
+  ),
+  membership_capacity AS (
+    SELECT membership.*,
+      CASE
+        WHEN membership.session_quota IS NULL THEN NULL
+        ELSE GREATEST(
+          membership.session_quota - membership.used_sessions,
+          0
+        )
+      END AS remaining_sessions
+    FROM active_memberships membership
+  ),
+  matching_schedules AS (
+    SELECT schedule.id,
+      schedule.starts_at,
+      membership.membership_id,
+      membership.remaining_sessions,
+      ROW_NUMBER() OVER (
+        PARTITION BY schedule.id
+        ORDER BY membership.membership_end DESC,
+          membership.created_at DESC,
+          membership.membership_id DESC
+      ) AS membership_rank
+    FROM membership_capacity membership
+    JOIN schedules schedule
+      ON schedule.gym_location_id = membership.gym_location_id
+    JOIN linked_customer customer
+      ON customer.id = membership.customer_id
+    WHERE schedule.status = 'scheduled'
+      AND schedule.deleted_at IS NULL
+      AND schedule.starts_at >= NOW()
+      AND (
+        membership.membership_start IS NULL
+        OR membership.membership_start
+          <= (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
+      )
+      AND membership.membership_end
+        >= (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
+      AND (
+        schedule.customer_id = customer.id
+        OR EXISTS (
+          SELECT 1
+          FROM schedule_members schedule_member
+          WHERE schedule_member.schedule_id = schedule.id
+            AND schedule_member.customer_id = customer.id
+            AND schedule_member.removed_at IS NULL
+        )
+        OR EXISTS (
+          SELECT 1
+          FROM attendances attendance
+          WHERE attendance.schedule_id = schedule.id
+            AND attendance.customer_id = customer.id
         )
       )
-  )
-  AND EXISTS (
-    SELECT 1
-    FROM customer_memberships membership
-    LEFT JOIN schedule_packages membership_package
-      ON membership_package.id = membership.membership_package_id
-    WHERE membership.customer_id = customer.id
-      AND ${activeMembershipConditions}
-      AND ${eligibleMembershipScheduleConditions}
+      AND (
+        schedule.package_id IS NULL
+        OR EXISTS (
+          SELECT 1
+          FROM schedule_packages scheduled_package
+          WHERE scheduled_package.id = schedule.package_id
+            AND scheduled_package.usage_type = membership.usage_type
+        )
+      )
+      AND (
+        (
+          schedule.type = 'group_class'
+          AND membership.usage_type = 'group_class'
+          AND (
+            membership.membership_class_id = schedule.class_id
+            OR membership.membership_class_id IS NULL
+          )
+        )
+        OR (
+          schedule.type = 'personal_training'
+          AND membership.usage_type = 'personal_training'
+        )
+      )
+      AND NOT (
+        membership.usage_type = 'group_class'
+        AND LOWER(COALESCE(customer.gender, '')) <> 'female'
+        AND EXISTS (
+          SELECT 1
+          FROM schedule_classes restricted_class
+          WHERE restricted_class.id = schedule.class_id
+            AND (
+              LOWER(restricted_class.name) LIKE '%women only%'
+              OR LOWER(restricted_class.name) LIKE '%woman only%'
+              OR LOWER(restricted_class.name) LIKE '%women-only%'
+              OR LOWER(restricted_class.name) LIKE '%woman-only%'
+            )
+        )
+      )
+  ),
+  ranked_schedules AS (
+    SELECT schedule.id,
+      schedule.starts_at,
+      schedule.membership_id,
+      schedule.remaining_sessions,
+      ROW_NUMBER() OVER (
+        PARTITION BY schedule.membership_id
+        ORDER BY schedule.starts_at, schedule.id
+      ) AS schedule_rank
+    FROM matching_schedules schedule
+    WHERE schedule.membership_rank = 1
+  ),
+  capped_schedules AS (
+    SELECT id, starts_at
+    FROM ranked_schedules
+    WHERE remaining_sessions IS NULL
+      OR schedule_rank <= remaining_sessions
   )
 `;
 
@@ -252,7 +335,7 @@ const createMembershipRequest = async ({
 
     const optionResult = await client.query(
       `SELECT location.id, package.id AS package_id,
-         trainer.id AS trainer_id
+         package.usage_type, trainer.id AS trainer_id
        FROM gym_locations location
        JOIN gym_location_packages package_mapping
          ON package_mapping.gym_location_id = location.id
@@ -300,7 +383,12 @@ const createMembershipRequest = async ({
       [customerResult.rows[0].id, locationId, packageId, trainerId],
     );
     await client.query('COMMIT');
-    return { request: requestResult.rows[0] };
+    return {
+      request: {
+        ...requestResult.rows[0],
+        usageType: optionResult.rows[0].usage_type,
+      },
+    };
   } catch (error) {
     await client.query('ROLLBACK');
     if (error.code === '23505') return { pendingRequestExists: true };
@@ -316,6 +404,7 @@ const findPendingMembershipRequestsByLocationId = async (locationId) => {
        customer.name AS "customerName",
        customer.phone,
        package.name AS "packageName",
+       package.usage_type AS "usageType",
        trainer.name AS "trainerName",
        trainer.specialization AS "trainerSpecialization",
        location.name AS "locationName",
@@ -349,7 +438,8 @@ const processMembershipRequest = async (
          request.package_id AS "packageId",
          request.trainer_id AS "trainerId",
          request.status,
-         customer.status AS "customerStatus"
+         customer.status AS "customerStatus",
+         customer.gender
        FROM customer_membership_requests request
        JOIN customers customer ON customer.id = request.customer_id
        WHERE request.id = $1 AND request.gym_location_id = $2
@@ -385,7 +475,7 @@ const processMembershipRequest = async (
     }
 
     const optionResult = await client.query(
-      `SELECT package.session_quota
+      `SELECT package.session_quota, package.usage_type
        FROM gym_locations location
        JOIN gym_location_packages package_mapping
          ON package_mapping.gym_location_id = location.id
@@ -437,7 +527,9 @@ const processMembershipRequest = async (
          (approval_date.start_date + INTERVAL '1 year')::date,
          $5, FALSE, 'active', $6
        FROM approval_date
-       RETURNING id`,
+       RETURNING id,
+         membership_start::text AS "membershipStart",
+         membership_end::text AS "membershipEnd"`,
       [
         request.customerId,
         request.locationId,
@@ -447,6 +539,23 @@ const processMembershipRequest = async (
         supervisorId,
       ],
     );
+
+    const membership = membershipResult.rows[0];
+    const remainingSessions = await getRemainingSessionsForMembership(
+      client,
+      membership.id,
+    );
+    await reconcileFutureBookingsForMembership(client, {
+      customerId: request.customerId,
+      locationId: request.locationId,
+      packageId: request.packageId,
+      packageType: optionResult.rows[0].usage_type,
+      membershipClassId: null,
+      membershipStart: membership.membershipStart,
+      membershipEnd: membership.membershipEnd,
+      gender: request.gender,
+      remainingSessions,
+    });
 
     const approved = await client.query(
       `UPDATE customer_membership_requests
@@ -497,6 +606,7 @@ const findPortalMembershipsByUserId = async (userId) => {
          membership_package.name,
          membership.package_name_snapshot
        ) AS "packageName",
+       membership_package.usage_type AS "usageType",
        membership_class.name AS "className",
        location.name AS "locationName",
        membership.membership_start::text AS "membershipStart",
@@ -526,13 +636,7 @@ const findPortalMembershipsByUserId = async (userId) => {
        WHERE attendance.customer_id = membership.customer_id
          AND attendance.status IN ('present', 'late')
          AND schedule.gym_location_id = membership.gym_location_id
-         AND (
-           membership.membership_start IS NULL
-           OR (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
-             >= membership.membership_start
-         )
-         AND (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
-           <= membership.membership_end
+         AND ${historicalMembershipScheduleConditions}
      ) session_usage ON TRUE
      WHERE customer.user_id = $1
        AND customer.status = 'active'
@@ -566,12 +670,7 @@ const updatePortalMembershipContactPermission = async ({
 
 const findPortalDashboardByUserId = async (userId) => {
   const result = await pool.query(
-    `WITH linked_customer AS (
-       SELECT customer.id, customer.gender
-       FROM customers customer
-       WHERE customer.user_id = $1
-         AND customer.status = 'active'
-     )
+    `${customerUpcomingScheduleCtes}
      SELECT
        (
          SELECT COUNT(*)::int
@@ -582,9 +681,7 @@ const findPortalDashboardByUserId = async (userId) => {
        ) AS "activeMembershipCount",
        (
          SELECT COUNT(DISTINCT schedule.id)::int
-         FROM schedules schedule
-         JOIN linked_customer customer ON TRUE
-         WHERE ${eligibleScheduleConditions}
+         FROM capped_schedules schedule
        ) AS "upcomingScheduleCount",
        (
          SELECT COUNT(DISTINCT attendance.id)::int
@@ -629,6 +726,7 @@ const findPortalDashboardByUserId = async (userId) => {
            'locationName', location.name,
            'packageId', package.id,
            'packageName', package.name,
+           'usageType', package.usage_type,
            'trainerId', trainer.id,
            'trainerName', trainer.name,
            'trainerSpecialization', trainer.specialization
@@ -650,7 +748,8 @@ const findPortalDashboardByUserId = async (userId) => {
 
 const findPortalSchedulesByUserId = async (userId) => {
   const result = await pool.query(
-    `SELECT schedule.id,
+    `${customerUpcomingScheduleCtes}
+     SELECT schedule.id,
        CASE
          WHEN schedule.type = 'group_class'
            THEN COALESCE(schedule_class.name, 'Group class')
@@ -661,7 +760,9 @@ const findPortalSchedulesByUserId = async (userId) => {
        schedule.ends_at AS "endsAt",
        COALESCE(trainer.name, schedule.trainer_name) AS "trainerName",
        COALESCE(schedule_location.name, schedule.location, gym_location.name) AS location
-     FROM schedules schedule
+     FROM capped_schedules capped_schedule
+     JOIN schedules schedule
+       ON schedule.id = capped_schedule.id
      JOIN customers customer
        ON customer.user_id = $1
        AND customer.status = 'active'
@@ -676,8 +777,9 @@ const findPortalSchedulesByUserId = async (userId) => {
      LEFT JOIN gym_locations gym_location
        ON gym_location.id = schedule.gym_location_id
        AND gym_location.status = 'active'
-     WHERE ${eligibleScheduleConditions}
-     ORDER BY schedule.starts_at ASC`,
+     WHERE customer.user_id = $1
+       AND customer.status = 'active'
+     ORDER BY capped_schedule.starts_at ASC, schedule.id`,
     [userId],
   );
   return result.rows;

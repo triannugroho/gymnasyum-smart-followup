@@ -25,6 +25,11 @@ const emptyForm = {
   endsAt: '',
 };
 
+const isWomenOnlyClass = (className) => (
+  typeof className === 'string'
+  && /\bwom[ae]n[-\s]+only\b/i.test(className)
+);
+
 const toLocalDateTime = (value) => {
   if (!value) return '';
   const date = new Date(value);
@@ -412,10 +417,22 @@ function ScheduleManager({ title, description, canManage }) {
   const expectedMembershipType = form.type === 'group_class'
     ? 'group_class'
     : 'personal_training';
+  const selectedClass = masterData.classes.find(
+    (item) => item.id === form.classId,
+  );
+  const selectedClassRequiresFemale = isWomenOnlyClass(selectedClass?.name);
   const isMemberEligible = (customer) => (
     customer.status === 'active'
     && customer.membership_verified
     && customer.membership_current
+    && (
+      customer.remaining_sessions == null
+      || Number(customer.remaining_sessions) > 0
+    )
+    && (
+      !selectedClassRequiresFemale
+      || String(customer.gender || '').toLowerCase() === 'female'
+    )
     && (
       form.type === 'group_class'
         ? (

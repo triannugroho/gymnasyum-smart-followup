@@ -3,6 +3,10 @@ import {
   isValidCustomerPhone,
   normalizeCustomerPhone,
 } from '../../../utils/customer-phone.js';
+import {
+  getRemainingSessionsForMembership,
+  reconcileFutureBookingsForMembership,
+} from './membership-schedule-reconciler.js';
 
 const customerSelect = `
   SELECT
@@ -144,6 +148,29 @@ const customerSelect = `
       AND schedule.gym_location_id = $1
     WHERE attendance.customer_id = c.id
       AND attendance.status IN ('present', 'late')
+      AND (
+        (
+          membership_package.usage_type = 'group_class'
+          AND schedule.type = 'group_class'
+          AND (
+            membership.membership_class_id IS NULL
+            OR schedule.class_id = membership.membership_class_id
+          )
+        )
+        OR (
+          membership_package.usage_type = 'personal_training'
+          AND schedule.type = 'personal_training'
+        )
+      )
+      AND (
+        schedule.package_id IS NULL
+        OR EXISTS (
+          SELECT 1
+          FROM schedule_packages attended_package
+          WHERE attended_package.id = schedule.package_id
+            AND attended_package.usage_type = membership_package.usage_type
+        )
+      )
       AND (
         membership.membership_start IS NULL
         OR (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
@@ -316,7 +343,7 @@ const resolveMembership = async (
   let membershipPackage = null;
   if (packageId) {
     const packageResult = await client.query(
-      `SELECT package.id, package.name, package.session_quota
+      `SELECT package.id, package.name, package.usage_type, package.session_quota
        FROM schedule_packages package
        JOIN gym_location_packages location_package
          ON location_package.package_id = package.id
@@ -574,6 +601,7 @@ const update = async (id, customerData, locationId, actorId) => {
       `SELECT customer.id AS customer_id,
          customer.email AS customer_email,
          customer.phone AS customer_phone,
+         customer.gender AS customer_gender,
          membership.id AS membership_id,
          membership.customer_id,
          membership.gym_location_id,
@@ -581,6 +609,7 @@ const update = async (id, customerData, locationId, actorId) => {
          membership.membership_class_id,
          membership.trainer_id,
          membership.package_name_snapshot,
+         package.usage_type AS package_usage_type,
          COALESCE(membership.session_quota, package.session_quota) AS session_quota,
          membership.membership_start,
          membership.membership_end,
@@ -665,6 +694,7 @@ const update = async (id, customerData, locationId, actorId) => {
       ? customerData.trainer_id
       : existing.trainer_id;
     let membership = null;
+    let insertedMembershipId = null;
     if (membershipChanged) {
       membership = await resolveMembership(
         client,
@@ -762,7 +792,7 @@ const update = async (id, customerData, locationId, actorId) => {
           ? customerData.notes
           : existing.notes,
       };
-      await insertMembership(
+      insertedMembershipId = await insertMembership(
         client,
         id,
         nextMembership,
@@ -796,6 +826,57 @@ const update = async (id, customerData, locationId, actorId) => {
           values,
         );
       }
+    }
+
+    const shouldReconcileSchedules = membershipChanged
+      || Object.hasOwn(customerData, 'gender');
+    const activeMembershipId = membershipChanged
+      ? insertedMembershipId
+      : existing.membership_id;
+    const scheduleMembership = membershipChanged
+      ? {
+        packageId: membership.package?.id || null,
+        packageType: membership.package?.usage_type
+          || (membership.membershipClass ? 'group_class' : null),
+        membershipClassId: membership.membershipClass?.id || null,
+        membershipStart: Object.hasOwn(customerData, 'membership_start')
+          ? customerData.membership_start
+          : existing.membership_start,
+        membershipEnd: Object.hasOwn(customerData, 'membership_end')
+          ? customerData.membership_end
+          : existing.membership_end,
+      }
+      : {
+        packageId: existing.membership_package_id,
+        packageType: existing.package_usage_type
+          || (existing.membership_class_id ? 'group_class' : null),
+        membershipClassId: existing.membership_class_id,
+        membershipStart: existing.membership_start,
+        membershipEnd: existing.membership_end,
+      };
+    if (
+      shouldReconcileSchedules
+      && activeMembershipId
+      && (membershipChanged || existing.status === 'active')
+      && scheduleMembership.packageType
+    ) {
+      const remainingSessions = await getRemainingSessionsForMembership(
+        client,
+        activeMembershipId,
+      );
+      await reconcileFutureBookingsForMembership(client, {
+        customerId: id,
+        locationId,
+        packageId: scheduleMembership.packageId,
+        packageType: scheduleMembership.packageType,
+        membershipClassId: scheduleMembership.membershipClassId,
+        membershipStart: scheduleMembership.membershipStart,
+        membershipEnd: scheduleMembership.membershipEnd,
+        gender: Object.hasOwn(customerData, 'gender')
+          ? customerData.gender
+          : existing.customer_gender,
+        remainingSessions,
+      });
     }
 
     await client.query('COMMIT');

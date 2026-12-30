@@ -189,6 +189,7 @@ function CustomerDashboard() {
           ...data.request,
           locationName: location?.name || '',
           packageName: selectedPackage.name,
+          usageType: selectedPackage.usageType,
           trainerId: selectedTrainer.id,
           trainerName: selectedTrainer.name,
           trainerSpecialization: selectedTrainer.specialization,
@@ -371,6 +372,12 @@ function CustomerDashboard() {
                   </strong>
                   <span>
                     {dashboard.membershipRequest.packageName}
+                    {dashboard.membershipRequest.usageType && (
+                      <>
+                        {' · '}
+                        {t(`membership.type.${dashboard.membershipRequest.usageType}`)}
+                      </>
+                    )}
                     {' · '}
                     {dashboard.membershipRequest.locationName}
                   </span>
@@ -378,6 +385,7 @@ function CustomerDashboard() {
                     <span>
                       {t('Trainer')}: {dashboard.membershipRequest.trainerName}
                       {dashboard.membershipRequest.trainerSpecialization
+                        && dashboard.membershipRequest.usageType !== 'group_class'
                         ? ` · ${dashboard.membershipRequest.trainerSpecialization}`
                         : ''}
                     </span>

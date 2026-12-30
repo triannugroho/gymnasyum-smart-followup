@@ -152,6 +152,7 @@ const serializeProfile = (customer) => ({
 const serializeMembership = (membership) => ({
   id: membership.id,
   packageName: membership.packageName,
+  usageType: membership.usageType,
   className: membership.className,
   locationName: membership.locationName,
   membershipStart: membership.membershipStart,
@@ -180,6 +181,7 @@ const serializeDashboard = (dashboard) => {
         locationName: request.locationName,
         packageId: request.packageId,
         packageName: request.packageName,
+        usageType: request.usageType,
         trainerId: request.trainerId,
         trainerName: request.trainerName,
         trainerSpecialization: request.trainerSpecialization,
