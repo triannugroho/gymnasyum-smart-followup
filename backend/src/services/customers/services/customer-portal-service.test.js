@@ -474,6 +474,36 @@ test('customer class replacement requests include target class and schedule', as
   assert.equal(result.status, 'pending');
 });
 
+test('customer can replace a membership with a request in another branch', async () => {
+  let received;
+  const repository = createRepository({
+    createMembershipRequest: async (request) => {
+      received = request;
+      return {
+        request: {
+          id: 'request-cross-branch',
+          status: 'pending',
+          targetMembershipId: request.membershipId,
+          locationId: request.locationId,
+        },
+      };
+    },
+  });
+  const service = createCustomerPortalService({ repository });
+
+  const result = await service.createMembershipRequest(customerUser, {
+    locationId: 'location-3',
+    packageId: 'package-3',
+    trainerId: 'trainer-3',
+    requestMode: 'replace',
+    membershipId: 'membership-galaxy',
+  });
+
+  assert.equal(received.locationId, 'location-3');
+  assert.equal(received.membershipId, 'membership-galaxy');
+  assert.equal(result.locationId, 'location-3');
+});
+
 test('customer cannot submit a package that is not active in the selected branch', async () => {
   const service = createCustomerPortalService({
     repository: createRepository({

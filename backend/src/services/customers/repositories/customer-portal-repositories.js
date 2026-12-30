@@ -434,11 +434,10 @@ const createMembershipRequest = async ({
          FROM customer_memberships
          WHERE id = $1
            AND customer_id = $2
-           AND gym_location_id = $3
            AND status = 'active'
            AND membership_end >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
          FOR UPDATE`,
-        [membershipId, customerResult.rows[0].id, locationId],
+        [membershipId, customerResult.rows[0].id],
       );
       if (!targetMembership.rowCount) {
         await client.query('ROLLBACK');
@@ -681,13 +680,11 @@ const processMembershipRequest = async (
          JOIN schedule_packages package
            ON package.id = membership.membership_package_id
          WHERE membership.customer_id = $1
-           AND membership.gym_location_id = $2
            AND membership.status = 'active'
-           AND membership.id = $3
+           AND membership.id = $2
          FOR UPDATE OF membership`,
         [
           request.customerId,
-          request.locationId,
           request.targetMembershipId,
         ],
       );

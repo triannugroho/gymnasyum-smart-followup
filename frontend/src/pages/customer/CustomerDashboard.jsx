@@ -786,7 +786,6 @@ function CustomerDashboard() {
                       }`}
                       type="button"
                       aria-pressed={selectedLocationId === location.id}
-                      disabled={membershipRequestMode === 'replace'}
                       onClick={() => handleLocationSelection(location.id)}
                     >
                       {location.name}
