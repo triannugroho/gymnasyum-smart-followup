@@ -53,6 +53,62 @@ test('runtime app role can update schedule membership links used during approval
   }
 });
 
+test('runtime app role can replace membership columns for class approval', {
+  skip: !isLocalDatabase
+    || !process.env.PGPASSWORD_APP
+    ? 'Local gymnasyum_db runtime credentials are required.'
+    : false,
+}, async () => {
+  const client = new pg.Client({
+    host: process.env.PGHOST,
+    port: Number(process.env.PGPORT),
+    user: 'gymnasium_app',
+    password: process.env.PGPASSWORD_APP,
+    database: process.env.PGDATABASE,
+  });
+  await client.connect();
+  try {
+    await client.query('BEGIN');
+    const target = await client.query(
+      `SELECT id
+       FROM customer_memberships
+       WHERE status = 'active'
+         AND gym_location_id IS NOT NULL
+         AND membership_package_id IS NOT NULL
+         AND membership_class_id IS NOT NULL
+         AND trainer_id IS NOT NULL
+       LIMIT 1`,
+    );
+    if (!target.rowCount) {
+      await client.query('ROLLBACK');
+      return;
+    }
+
+    const result = await client.query(
+      `UPDATE customer_memberships
+       SET gym_location_id = gym_location_id,
+         membership_package_id = membership_package_id,
+         membership_class_id = membership_class_id,
+         trainer_id = trainer_id,
+         membership_start = membership_start,
+         membership_end = membership_end,
+         session_quota = session_quota,
+         status = status,
+         updated_at = NOW(),
+         created_by = created_by,
+         session_usage_started_at = session_usage_started_at,
+         package_name_snapshot = package_name_snapshot
+       WHERE id = $1
+       RETURNING id`,
+      [target.rows[0].id],
+    );
+    assert.equal(result.rowCount, 1);
+    await client.query('ROLLBACK');
+  } finally {
+    await client.end();
+  }
+});
+
 test('membership approval parameters accept null and filled class targets', {
   skip: !isLocalDatabase
     || !process.env.PGPASSWORD
