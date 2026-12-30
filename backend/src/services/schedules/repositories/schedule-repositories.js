@@ -110,6 +110,7 @@ const validateMemberships = async (
   classId,
   packageId,
   locationId,
+  startsAt,
 ) => {
   if (!ids.length) return true;
   const packageType = type === 'group_class'
@@ -131,6 +132,17 @@ const validateMemberships = async (
          OR membership.membership_start <= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
        )
        AND membership.membership_end >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+       AND (
+         membership.membership_start IS NULL
+         OR membership.membership_start
+           <= ($7::timestamptz AT TIME ZONE 'Asia/Jakarta')::date
+       )
+       AND membership.membership_end
+         >= ($7::timestamptz AT TIME ZONE 'Asia/Jakarta')::date
+       AND (
+         membership.session_usage_started_at IS NULL
+         OR $7::timestamptz >= membership.session_usage_started_at
+       )
      LEFT JOIN schedule_packages package
        ON package.id = membership.membership_package_id
      WHERE customer.id = ANY($1::uuid[])
@@ -179,7 +191,15 @@ const validateMemberships = async (
            AND ($6::uuid IS NULL OR membership.membership_package_id = $6)
          )
        )`,
-    [ids, packageType, type, classId || null, locationId, packageId || null],
+    [
+      ids,
+      packageType,
+      type,
+      classId || null,
+      locationId,
+      packageId || null,
+      startsAt,
+    ],
   );
   return result.rows[0].count === ids.length;
 };
@@ -225,6 +245,7 @@ const getMemberScheduleStates = async (
          membership.membership_package_id,
          membership.membership_start,
          membership.membership_end,
+         membership.session_usage_started_at,
          package.usage_type,
          COALESCE(membership.session_quota, package.session_quota)
            AS session_quota
@@ -276,6 +297,7 @@ const getMemberScheduleStates = async (
        membership.membership_class_id AS "membershipClassId",
      membership.membership_package_id AS "membershipPackageId",
      membership.usage_type AS "packageType",
+     membership.session_usage_started_at AS "sessionUsageStartedAt",
        COALESCE((
          SELECT COUNT(DISTINCT attendance.id)::int
          FROM attendances attendance
@@ -291,6 +313,15 @@ const getMemberScheduleStates = async (
            )
            AND membership.membership_end
              >= (attended_schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
+           AND (
+             membership.session_usage_started_at IS NULL
+             OR (
+               attended_schedule.starts_at
+                 >= membership.session_usage_started_at
+               AND COALESCE(attendance.checked_in_at, attendance.created_at)
+                 >= membership.session_usage_started_at
+             )
+           )
            AND (
              (
                attended_schedule.type = 'group_class'
@@ -341,6 +372,7 @@ const getMemberScheduleStates = async (
     membershipClassId: null,
     membershipPackageId: null,
     packageType: null,
+    sessionUsageStartedAt: null,
     scheduledSessions: [],
   }]));
   const resolvedCustomers = new Set();
@@ -352,13 +384,19 @@ const getMemberScheduleStates = async (
     state.membershipClassId = row.membershipClassId;
     state.membershipPackageId = row.membershipPackageId;
     state.packageType = row.packageType;
+    state.sessionUsageStartedAt = row.sessionUsageStartedAt;
     if (row.scheduleId) {
       state.scheduledSessions.push({
         id: row.scheduleId,
         startsAt: row.startsAt,
         endsAt: row.endsAt,
+        sessionUsageStartedAt: state.sessionUsageStartedAt,
         countsTowardQuota: row.scheduleLocationId === locationId
           && row.scheduleType === type
+          && (
+            state.sessionUsageStartedAt == null
+            || new Date(row.startsAt) >= new Date(state.sessionUsageStartedAt)
+          )
           && (
             row.schedulePackageId == null
             || row.schedulePackageType === state.packageType
@@ -396,6 +434,7 @@ const validateMemberScheduleLimits = async (
     data.class_id,
     data.package_id,
     locationId,
+    data.starts_at,
     excludedScheduleId,
   );
   for (const state of states.values()) {
@@ -696,6 +735,7 @@ const update = async (id, data, locationId) => {
       masterData.class_id,
       masterData.package_id,
       locationId,
+      data.starts_at,
     ))) {
       await client.query('ROLLBACK');
       return { invalidMembership: true };

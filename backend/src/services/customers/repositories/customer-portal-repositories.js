@@ -25,6 +25,14 @@ const historicalMembershipScheduleConditions = `
   AND membership.membership_end
     >= (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
   AND (
+    membership.session_usage_started_at IS NULL
+    OR (
+      schedule.starts_at >= membership.session_usage_started_at
+      AND COALESCE(attendance.checked_in_at, attendance.created_at)
+        >= membership.session_usage_started_at
+    )
+  )
+  AND (
     (
       schedule.type = 'group_class'
       AND (
@@ -63,9 +71,11 @@ const customerUpcomingScheduleCtes = `
       membership.customer_id,
       membership.gym_location_id,
       membership.membership_class_id,
+      membership.membership_package_id,
       membership.membership_start,
       membership.membership_end,
       membership.created_at,
+      membership.session_usage_started_at,
       membership_package.usage_type,
       COALESCE(
         membership.session_quota,
@@ -126,19 +136,20 @@ const customerUpcomingScheduleCtes = `
       AND membership.membership_end
         >= (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
       AND (
-        schedule.customer_id = customer.id
+        membership.session_usage_started_at IS NULL
+        OR schedule.starts_at >= membership.session_usage_started_at
+      )
+      AND (
+        (
+          schedule.type = 'personal_training'
+          AND schedule.customer_id = customer.id
+        )
         OR EXISTS (
           SELECT 1
           FROM schedule_members schedule_member
           WHERE schedule_member.schedule_id = schedule.id
             AND schedule_member.customer_id = customer.id
             AND schedule_member.removed_at IS NULL
-        )
-        OR EXISTS (
-          SELECT 1
-          FROM attendances attendance
-          WHERE attendance.schedule_id = schedule.id
-            AND attendance.customer_id = customer.id
         )
       )
       AND (
@@ -513,23 +524,26 @@ const processMembershipRequest = async (
     );
 
     const membershipResult = await client.query(
-      `WITH approval_date AS (
-         SELECT (clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date
-           AS start_date
+      `      WITH approval_date AS (
+         SELECT activation.started_at,
+           (activation.started_at AT TIME ZONE 'Asia/Jakarta')::date
+             AS start_date
+         FROM (SELECT clock_timestamp() AS started_at) activation
        )
        INSERT INTO customer_memberships (
          customer_id, gym_location_id, membership_package_id,
          membership_class_id, trainer_id, membership_start,
          membership_end, session_quota, contact_permission, status,
-         created_by
+         created_by, session_usage_started_at
        )
        SELECT $1, $2, $3, NULL, $4, approval_date.start_date,
          (approval_date.start_date + INTERVAL '1 year')::date,
-         $5, FALSE, 'active', $6
+         $5, FALSE, 'active', $6, approval_date.started_at
        FROM approval_date
        RETURNING id,
          membership_start::text AS "membershipStart",
-         membership_end::text AS "membershipEnd"`,
+         membership_end::text AS "membershipEnd",
+         session_usage_started_at AS "sessionUsageStartedAt"`,
       [
         request.customerId,
         request.locationId,
@@ -553,6 +567,7 @@ const processMembershipRequest = async (
       membershipClassId: null,
       membershipStart: membership.membershipStart,
       membershipEnd: membership.membershipEnd,
+      sessionUsageStartedAt: membership.sessionUsageStartedAt,
       gender: request.gender,
       remainingSessions,
     });
@@ -785,6 +800,461 @@ const findPortalSchedulesByUserId = async (userId) => {
   return result.rows;
 };
 
+const findAvailablePortalSchedulesByUserId = async (userId) => {
+  const result = await pool.query(
+    `${customerUpcomingScheduleCtes},
+     booked_session_counts AS (
+       SELECT membership_id, COUNT(*)::int AS booked_sessions
+       FROM ranked_schedules
+       GROUP BY membership_id
+     ),
+     candidate_schedules AS (
+       SELECT schedule.id,
+         membership.membership_id,
+         ROW_NUMBER() OVER (
+           PARTITION BY schedule.id
+           ORDER BY membership.membership_end DESC,
+             membership.created_at DESC,
+             membership.membership_id DESC
+         ) AS membership_rank
+       FROM membership_capacity membership
+       JOIN schedules schedule
+         ON schedule.gym_location_id = membership.gym_location_id
+       JOIN linked_customer customer
+         ON customer.id = membership.customer_id
+       LEFT JOIN booked_session_counts booked
+         ON booked.membership_id = membership.membership_id
+       WHERE schedule.type = 'group_class'
+         AND schedule.status = 'scheduled'
+         AND schedule.deleted_at IS NULL
+         AND schedule.starts_at > NOW()
+         AND (
+           membership.membership_start IS NULL
+           OR membership.membership_start
+             <= (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
+         )
+         AND membership.membership_end
+           >= (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
+         AND (
+           membership.session_usage_started_at IS NULL
+           OR schedule.starts_at >= membership.session_usage_started_at
+         )
+         AND membership.usage_type = 'group_class'
+         AND (
+           schedule.package_id IS NULL
+           OR EXISTS (
+             SELECT 1
+             FROM schedule_packages scheduled_package
+             WHERE scheduled_package.id = schedule.package_id
+               AND scheduled_package.usage_type = 'group_class'
+           )
+         )
+         AND (
+           (
+             membership.membership_class_id IS NOT NULL
+             AND membership.membership_class_id = schedule.class_id
+           )
+           OR (
+             membership.membership_class_id IS NULL
+             AND (
+               schedule.class_id IS NOT NULL
+               OR schedule.package_id = membership.membership_package_id
+             )
+           )
+         )
+         AND NOT (
+           LOWER(COALESCE(customer.gender, '')) <> 'female'
+           AND EXISTS (
+             SELECT 1
+             FROM schedule_classes restricted_class
+             WHERE restricted_class.id = schedule.class_id
+               AND (
+                 LOWER(restricted_class.name) LIKE '%women only%'
+                 OR LOWER(restricted_class.name) LIKE '%woman only%'
+                 OR LOWER(restricted_class.name) LIKE '%women-only%'
+                 OR LOWER(restricted_class.name) LIKE '%woman-only%'
+               )
+           )
+         )
+         AND (
+           membership.remaining_sessions IS NULL
+           OR COALESCE(booked.booked_sessions, 0)
+             < membership.remaining_sessions
+         )
+         AND NOT (
+           (
+             schedule.type = 'personal_training'
+             AND schedule.customer_id = customer.id
+           )
+           OR EXISTS (
+             SELECT 1
+             FROM schedule_members schedule_member
+             WHERE schedule_member.schedule_id = schedule.id
+               AND schedule_member.customer_id = customer.id
+               AND schedule_member.removed_at IS NULL
+           )
+         )
+         AND NOT EXISTS (
+           SELECT 1
+           FROM schedules booked_schedule
+           WHERE booked_schedule.status = 'scheduled'
+             AND booked_schedule.deleted_at IS NULL
+             AND booked_schedule.starts_at < schedule.ends_at
+             AND booked_schedule.ends_at > schedule.starts_at
+             AND (
+               (
+                 booked_schedule.type = 'personal_training'
+                 AND booked_schedule.customer_id = customer.id
+               )
+               OR EXISTS (
+                 SELECT 1
+                 FROM schedule_members schedule_member
+                 WHERE schedule_member.schedule_id = booked_schedule.id
+                   AND schedule_member.customer_id = customer.id
+                   AND schedule_member.removed_at IS NULL
+               )
+             )
+         )
+     )
+     SELECT schedule.id,
+       COALESCE(schedule_class.name, 'Group class') AS title,
+       schedule.type,
+       schedule.starts_at AS "startsAt",
+       schedule.ends_at AS "endsAt",
+       COALESCE(trainer.name, schedule.trainer_name) AS "trainerName",
+       COALESCE(schedule_location.name, schedule.location, gym_location.name) AS location
+     FROM candidate_schedules candidate
+     JOIN schedules schedule ON schedule.id = candidate.id
+     LEFT JOIN schedule_classes schedule_class
+       ON schedule_class.id = schedule.class_id
+     LEFT JOIN schedule_trainers trainer
+       ON trainer.id = schedule.trainer_id
+     LEFT JOIN schedule_locations schedule_location
+       ON schedule_location.id = schedule.location_id
+     LEFT JOIN gym_locations gym_location
+       ON gym_location.id = schedule.gym_location_id
+       AND gym_location.status = 'active'
+     WHERE candidate.membership_rank = 1
+     ORDER BY schedule.starts_at, schedule.id
+     LIMIT 50`,
+    [userId],
+  );
+  return result.rows;
+};
+
+const bookPortalSchedule = async (userId, scheduleId) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const customerResult = await client.query(
+      `SELECT customer.id, customer.gender
+       FROM customers customer
+       WHERE customer.user_id = $1 AND customer.status = 'active'
+       FOR UPDATE`,
+      [userId],
+    );
+    if (!customerResult.rowCount) {
+      await client.query('ROLLBACK');
+      return { notFound: true };
+    }
+
+    const customer = customerResult.rows[0];
+    const membershipResult = await client.query(
+      `SELECT membership.id AS "membershipId",
+         membership.gym_location_id AS "locationId",
+         membership.membership_class_id AS "classId",
+         membership.membership_package_id AS "packageId",
+         membership.membership_start AS "membershipStart",
+         membership.membership_end AS "membershipEnd",
+         membership.session_usage_started_at AS "sessionUsageStartedAt",
+         COALESCE(
+           membership.session_quota,
+           membership_package.session_quota
+         ) AS "sessionQuota",
+         membership_package.usage_type AS "usageType"
+       FROM customer_memberships membership
+       JOIN schedule_packages membership_package
+         ON membership_package.id = membership.membership_package_id
+       WHERE membership.customer_id = $1
+         AND membership.status = 'active'
+         AND (
+           membership.membership_start IS NULL
+           OR membership.membership_start
+             <= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+         )
+         AND membership.membership_end
+           >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+       ORDER BY membership.membership_end DESC,
+         membership.created_at DESC,
+         membership.id DESC`,
+      [customer.id],
+    );
+
+    const scheduleResult = await client.query(
+      `SELECT schedule.id,
+         schedule.type,
+         schedule.status,
+         schedule.deleted_at AS "deletedAt",
+         schedule.gym_location_id AS "locationId",
+         schedule.class_id AS "classId",
+         schedule.package_id AS "packageId",
+         schedule.starts_at AS "startsAt",
+         schedule.ends_at AS "endsAt",
+         schedule_class.name AS "className",
+         schedule_package.usage_type AS "packageType"
+       FROM schedules schedule
+       LEFT JOIN schedule_classes schedule_class
+         ON schedule_class.id = schedule.class_id
+       LEFT JOIN schedule_packages schedule_package
+         ON schedule_package.id = schedule.package_id
+       WHERE schedule.id = $1
+       FOR UPDATE OF schedule`,
+      [scheduleId],
+    );
+    if (!scheduleResult.rowCount) {
+      await client.query('ROLLBACK');
+      return { notFound: true };
+    }
+    const schedule = scheduleResult.rows[0];
+    if (
+      schedule.type !== 'group_class'
+      || schedule.status !== 'scheduled'
+      || schedule.deletedAt
+      || new Date(schedule.startsAt) <= new Date()
+    ) {
+      await client.query('ROLLBACK');
+      return { unavailable: true };
+    }
+
+    const scheduleDateResult = await client.query(
+      `SELECT ($1::timestamptz AT TIME ZONE 'Asia/Jakarta')::date AS schedule_date`,
+      [schedule.startsAt],
+    );
+    const scheduleDate = scheduleDateResult.rows[0].schedule_date;
+    const membership = membershipResult.rows.find((candidate) => (
+      candidate.locationId === schedule.locationId
+      && candidate.usageType === 'group_class'
+      && (
+        candidate.membershipStart == null
+        || candidate.membershipStart <= scheduleDate
+      )
+      && candidate.membershipEnd >= scheduleDate
+      && (
+        candidate.sessionUsageStartedAt == null
+        || new Date(schedule.startsAt)
+          >= new Date(candidate.sessionUsageStartedAt)
+      )
+      && (
+        (
+          schedule.classId != null
+          && (
+            candidate.classId == null
+            || candidate.classId === schedule.classId
+          )
+        )
+        || (
+          schedule.classId == null
+          && candidate.classId == null
+          && schedule.packageId != null
+          && schedule.packageId === candidate.packageId
+        )
+      )
+      && (
+        schedule.packageId == null
+        || schedule.packageType === 'group_class'
+      )
+      && !(
+        String(customer.gender || '').toLowerCase() !== 'female'
+        && /\bwom[ae]n[-\s]+only\b/i.test(schedule.className || '')
+      )
+    ));
+    if (!membership) {
+      await client.query('ROLLBACK');
+      return { invalidMembership: true };
+    }
+
+    const alreadyBooked = await client.query(
+      `SELECT 1
+       FROM schedule_members
+       WHERE schedule_id = $1
+         AND customer_id = $2
+         AND removed_at IS NULL`,
+      [scheduleId, customer.id],
+    );
+    if (alreadyBooked.rowCount) {
+      await client.query('ROLLBACK');
+      return { alreadyBooked: true };
+    }
+
+    const conflictResult = await client.query(
+      `SELECT 1
+       FROM schedules booked_schedule
+       WHERE booked_schedule.status = 'scheduled'
+         AND booked_schedule.deleted_at IS NULL
+         AND booked_schedule.starts_at < $2
+         AND booked_schedule.ends_at > $3
+         AND (
+           (
+             booked_schedule.type = 'personal_training'
+             AND booked_schedule.customer_id = $1
+           )
+           OR EXISTS (
+             SELECT 1
+             FROM schedule_members schedule_member
+             WHERE schedule_member.schedule_id = booked_schedule.id
+               AND schedule_member.customer_id = $1
+               AND schedule_member.removed_at IS NULL
+           )
+         )
+       LIMIT 1`,
+      [customer.id, schedule.endsAt, schedule.startsAt],
+    );
+    if (conflictResult.rowCount) {
+      await client.query('ROLLBACK');
+      return { timeConflict: true };
+    }
+
+    const remainingSessions = await getRemainingSessionsForMembership(
+      client,
+      membership.membershipId,
+    );
+    if (remainingSessions !== null) {
+      const bookedResult = await client.query(
+        `SELECT COUNT(DISTINCT schedule.id)::int AS count
+         FROM schedules schedule
+         JOIN customer_memberships membership_start
+           ON membership_start.id = $3
+         WHERE schedule.status = 'scheduled'
+           AND schedule.deleted_at IS NULL
+           AND schedule.starts_at > NOW()
+           AND schedule.id <> $4
+           AND schedule.gym_location_id = $1
+           AND schedule.type = 'group_class'
+           AND (
+             membership_start.membership_start IS NULL
+             OR membership_start.membership_start
+               <= (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
+           )
+           AND membership_start.membership_end
+             >= (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
+           AND (
+             membership_start.session_usage_started_at IS NULL
+             OR schedule.starts_at
+               >= membership_start.session_usage_started_at
+           )
+           AND (
+             membership_start.membership_class_id IS NULL
+             OR membership_start.membership_class_id = schedule.class_id
+           )
+           AND (
+             schedule.package_id IS NULL
+             OR EXISTS (
+               SELECT 1
+               FROM schedule_packages scheduled_package
+               WHERE scheduled_package.id = schedule.package_id
+                 AND scheduled_package.usage_type = 'group_class'
+             )
+           )
+           AND (
+             EXISTS (
+               SELECT 1
+               FROM schedule_members schedule_member
+               WHERE schedule_member.schedule_id = schedule.id
+                 AND schedule_member.customer_id = $2
+                 AND schedule_member.removed_at IS NULL
+             )
+           )`,
+        [
+          membership.locationId,
+          customer.id,
+          membership.membershipId,
+          scheduleId,
+        ],
+      );
+      if (bookedResult.rows[0].count >= remainingSessions) {
+        await client.query('ROLLBACK');
+        return { quotaExceeded: true };
+      }
+    }
+
+    const insertResult = await client.query(
+      `INSERT INTO schedule_members (schedule_id, customer_id)
+       VALUES ($1, $2)
+       ON CONFLICT (schedule_id, customer_id) WHERE removed_at IS NULL
+       DO NOTHING`,
+      [scheduleId, customer.id],
+    );
+    if (!insertResult.rowCount) {
+      await client.query('ROLLBACK');
+      return { alreadyBooked: true };
+    }
+    await client.query('COMMIT');
+    return { booked: true };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+};
+
+const cancelPortalSchedule = async (userId, scheduleId) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const customerResult = await client.query(
+      `SELECT customer.id
+       FROM customers customer
+       WHERE customer.user_id = $1 AND customer.status = 'active'
+       FOR UPDATE`,
+      [userId],
+    );
+    if (!customerResult.rowCount) {
+      await client.query('ROLLBACK');
+      return { notFound: true };
+    }
+
+    const result = await client.query(
+      `UPDATE schedule_members schedule_member
+       SET removed_at = NOW()
+       FROM schedules schedule
+       WHERE schedule_member.schedule_id = schedule.id
+         AND schedule_member.schedule_id = $1
+         AND schedule_member.customer_id = $2
+         AND schedule_member.removed_at IS NULL
+         AND schedule.type = 'group_class'
+         AND schedule.status = 'scheduled'
+         AND schedule.deleted_at IS NULL
+         AND schedule.starts_at > NOW()
+       RETURNING schedule_member.schedule_id`,
+      [scheduleId, customerResult.rows[0].id],
+    );
+    const assignedScheduleResult = await client.query(
+      `UPDATE schedules
+       SET customer_id = NULL, updated_at = NOW()
+       WHERE id = $1
+         AND customer_id = $2
+         AND type = 'group_class'
+         AND status = 'scheduled'
+         AND deleted_at IS NULL
+         AND starts_at > NOW()
+       RETURNING id`,
+      [scheduleId, customerResult.rows[0].id],
+    );
+    if (!result.rowCount && !assignedScheduleResult.rowCount) {
+      await client.query('ROLLBACK');
+      return { notFound: true };
+    }
+    await client.query('COMMIT');
+    return { cancelled: true };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+};
+
 const findPortalAttendancesByUserId = async (userId) => {
   const result = await pool.query(
     `SELECT attendance.id,
@@ -864,6 +1334,9 @@ const CustomerPortalRepositories = {
   findPortalMembershipsByUserId,
   findPortalDashboardByUserId,
   findPortalSchedulesByUserId,
+  findAvailablePortalSchedulesByUserId,
+  bookPortalSchedule,
+  cancelPortalSchedule,
   findPortalAttendancesByUserId,
   findPortalRemindersByUserId,
 };

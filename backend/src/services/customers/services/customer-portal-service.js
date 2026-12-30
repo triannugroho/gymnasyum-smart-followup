@@ -503,6 +503,78 @@ const createCustomerPortalService = ({
       return schedules.map(serializeSchedule);
     },
 
+    async getAvailableSchedules(userId) {
+      await requireLinkedCustomer(userId);
+      const customerRepository = await getRepository();
+      const schedules = await customerRepository
+        .findAvailablePortalSchedulesByUserId(userId);
+      return schedules.map(serializeSchedule);
+    },
+
+    async bookSchedule(user, scheduleId) {
+      requireRole(user, 'customer');
+      await requireLinkedCustomer(user.id);
+      const customerRepository = await getRepository();
+      const result = await customerRepository.bookPortalSchedule(
+        user.id,
+        scheduleId,
+      );
+      if (result.notFound) {
+        throw new CustomerPortalError(
+          'Jadwal atau akun customer tidak ditemukan.',
+          404,
+        );
+      }
+      if (result.invalidMembership) {
+        throw new CustomerPortalError(
+          'Jadwal tidak sesuai dengan membership aktif Anda.',
+          409,
+        );
+      }
+      if (result.unavailable) {
+        throw new CustomerPortalError(
+          'Jadwal kelas sudah tidak tersedia untuk diambil.',
+          409,
+        );
+      }
+      if (result.alreadyBooked) {
+        throw new CustomerPortalError(
+          'Anda sudah mengambil jadwal kelas ini.',
+          409,
+        );
+      }
+      if (result.timeConflict) {
+        throw new CustomerPortalError(
+          'Jadwal bertabrakan dengan jadwal lain yang sudah Anda ambil.',
+          409,
+        );
+      }
+      if (result.quotaExceeded) {
+        throw new CustomerPortalError(
+          'Sisa sesi membership aktif tidak mencukupi untuk mengambil jadwal ini.',
+          409,
+        );
+      }
+      return { booked: true };
+    },
+
+    async cancelSchedule(user, scheduleId) {
+      requireRole(user, 'customer');
+      await requireLinkedCustomer(user.id);
+      const customerRepository = await getRepository();
+      const result = await customerRepository.cancelPortalSchedule(
+        user.id,
+        scheduleId,
+      );
+      if (result.notFound) {
+        throw new CustomerPortalError(
+          'Jadwal mendatang tidak ditemukan atau tidak dapat dibatalkan.',
+          404,
+        );
+      }
+      return { cancelled: true };
+    },
+
     async getAttendance(userId) {
       await requireLinkedCustomer(userId);
       const customerRepository = await getRepository();

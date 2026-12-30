@@ -78,6 +78,7 @@ const customerSelect = `
       customer_membership.package_name_snapshot,
       customer_membership.membership_start,
       customer_membership.membership_end,
+      customer_membership.session_usage_started_at,
       customer_membership.contact_permission,
       customer_membership.pic_id,
       customer_membership.status,
@@ -178,6 +179,15 @@ const customerSelect = `
       )
       AND (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
         <= membership.membership_end
+      AND (
+        membership.session_usage_started_at IS NULL
+        OR schedule.starts_at >= membership.session_usage_started_at
+      )
+      AND (
+        membership.session_usage_started_at IS NULL
+        OR COALESCE(attendance.checked_in_at, attendance.created_at)
+          >= membership.session_usage_started_at
+      )
   ) session_usage ON TRUE
   LEFT JOIN LATERAL (
     SELECT event.result, event.note, event.created_at, event.performed_by
@@ -445,8 +455,9 @@ const insertMembership = async (
        (customer_id, gym_location_id, membership_package_id,
         membership_class_id, trainer_id, package_name_snapshot,
         membership_start, membership_end, session_quota, contact_permission,
-        pic_id, notes, status, purchased_at, created_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'active', NOW(), $13)
+        pic_id, notes, status, purchased_at, created_by,
+        session_usage_started_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'active', NOW(), $13, $14)
      RETURNING id`,
     [
       customerId,
@@ -464,6 +475,7 @@ const insertMembership = async (
       data.pic_id || null,
       data.notes || null,
       actorId,
+      data.session_usage_started_at || null,
     ],
   );
   return result.rows[0].id;
@@ -613,6 +625,7 @@ const update = async (id, customerData, locationId, actorId) => {
          COALESCE(membership.session_quota, package.session_quota) AS session_quota,
          membership.membership_start,
          membership.membership_end,
+         membership.session_usage_started_at,
          membership.contact_permission,
          membership.pic_id,
          membership.notes,
@@ -630,6 +643,7 @@ const update = async (id, customerData, locationId, actorId) => {
            customer_membership.session_quota,
            customer_membership.membership_start,
            customer_membership.membership_end,
+           customer_membership.session_usage_started_at,
            customer_membership.contact_permission,
            customer_membership.pic_id,
            customer_membership.notes,
@@ -690,11 +704,20 @@ const update = async (id, customerData, locationId, actorId) => {
     const membershipClassId = Object.hasOwn(customerData, 'membership_class_id')
       ? customerData.membership_class_id
       : existing.membership_class_id;
+    const packageOrClassChanged = membershipPackageId
+      !== existing.membership_package_id
+      || membershipClassId !== existing.membership_class_id;
+    const membershipActivationChanged = packageOrClassChanged
+      || (
+        Object.hasOwn(customerData, 'membership_start')
+        && customerData.membership_start !== existing.membership_start
+      );
     const trainerId = Object.hasOwn(customerData, 'trainer_id')
       ? customerData.trainer_id
       : existing.trainer_id;
     let membership = null;
     let insertedMembershipId = null;
+    let packageActivation = null;
     if (membershipChanged) {
       membership = await resolveMembership(
         client,
@@ -709,6 +732,15 @@ const update = async (id, customerData, locationId, actorId) => {
           invalidMembership: true,
           reason: membership.reason,
         };
+      }
+      if (membershipActivationChanged) {
+        const activationResult = await client.query(
+          `SELECT activation.started_at AS "startedAt",
+             (activation.started_at AT TIME ZONE 'Asia/Jakarta')::date::text
+               AS "membershipStart"
+           FROM (SELECT clock_timestamp() AS started_at) activation`,
+        );
+        packageActivation = activationResult.rows[0];
       }
     }
 
@@ -771,8 +803,13 @@ const update = async (id, customerData, locationId, actorId) => {
       const nextMembership = {
         membership_start: Object.hasOwn(customerData, 'membership_start')
           ? customerData.membership_start
-          : existing.membership_start,
+          : membershipActivationChanged
+            ? packageActivation.membershipStart
+            : existing.membership_start,
         membership_end: membershipEnd,
+        session_usage_started_at: membershipActivationChanged
+          ? packageActivation.startedAt
+          : existing.session_usage_started_at,
         contact_permission: Object.hasOwn(customerData, 'contact_permission')
           ? customerData.contact_permission
           : existing.contact_permission ?? false,
@@ -841,10 +878,15 @@ const update = async (id, customerData, locationId, actorId) => {
         membershipClassId: membership.membershipClass?.id || null,
         membershipStart: Object.hasOwn(customerData, 'membership_start')
           ? customerData.membership_start
-          : existing.membership_start,
+          : packageOrClassChanged
+            ? packageActivation.membershipStart
+            : existing.membership_start,
         membershipEnd: Object.hasOwn(customerData, 'membership_end')
           ? customerData.membership_end
           : existing.membership_end,
+        sessionUsageStartedAt: membershipActivationChanged
+          ? packageActivation.startedAt
+          : existing.session_usage_started_at,
       }
       : {
         packageId: existing.membership_package_id,
@@ -853,6 +895,7 @@ const update = async (id, customerData, locationId, actorId) => {
         membershipClassId: existing.membership_class_id,
         membershipStart: existing.membership_start,
         membershipEnd: existing.membership_end,
+        sessionUsageStartedAt: existing.session_usage_started_at,
       };
     if (
       shouldReconcileSchedules
@@ -872,6 +915,7 @@ const update = async (id, customerData, locationId, actorId) => {
         membershipClassId: scheduleMembership.membershipClassId,
         membershipStart: scheduleMembership.membershipStart,
         membershipEnd: scheduleMembership.membershipEnd,
+        sessionUsageStartedAt: scheduleMembership.sessionUsageStartedAt,
         gender: Object.hasOwn(customerData, 'gender')
           ? customerData.gender
           : existing.customer_gender,

@@ -7,6 +7,7 @@ import {
 import {
   createMembershipRequestSchema,
   membershipContactPermissionSchema,
+  scheduleIdSchema,
 } from '../validator/schema.js';
 
 const customerUser = { id: 'user-1', role: 'customer' };
@@ -43,6 +44,16 @@ test('contact permission validation accepts only a required boolean', () => {
   assert.ok(membershipContactPermissionSchema.validate({}).error);
 });
 
+test('schedule booking validation requires a schedule UUID', () => {
+  assert.ok(scheduleIdSchema.validate({ id: 'not-a-uuid' }).error);
+  assert.equal(
+    scheduleIdSchema.validate({
+      id: '550e8400-e29b-41d4-a716-446655440000',
+    }).error,
+    undefined,
+  );
+});
+
 const createRepository = (overrides = {}) => ({
   findPortalCustomerByUserId: async () => ({ id: 'customer-1' }),
   findPortalMembershipsByUserId: async () => [],
@@ -69,7 +80,63 @@ const createRepository = (overrides = {}) => ({
   cancelMembershipRequest: async () => ({
     request: { id: 'request-1', status: 'cancelled' },
   }),
+  findAvailablePortalSchedulesByUserId: async () => [],
+  bookPortalSchedule: async () => ({ booked: true }),
+  cancelPortalSchedule: async () => ({ cancelled: true }),
   ...overrides,
+});
+
+test('customer schedule booking uses the authenticated customer and reports success', async () => {
+  let received;
+  const service = createCustomerPortalService({
+    repository: createRepository({
+      bookPortalSchedule: async (...args) => {
+        received = args;
+        return { booked: true };
+      },
+    }),
+  });
+
+  const result = await service.bookSchedule(customerUser, 'schedule-1');
+
+  assert.deepEqual(received, [customerUser.id, 'schedule-1']);
+  assert.deepEqual(result, { booked: true });
+});
+
+test('schedule booking rejects invalid membership and non-customer roles', async () => {
+  const service = createCustomerPortalService({
+    repository: createRepository({
+      bookPortalSchedule: async () => ({ invalidMembership: true }),
+    }),
+  });
+
+  await assert.rejects(
+    service.bookSchedule(customerUser, 'schedule-1'),
+    (error) => error instanceof CustomerPortalError
+      && error.statusCode === 409
+      && /membership aktif/.test(error.message),
+  );
+  await assert.rejects(
+    service.bookSchedule(spvUser, 'schedule-1'),
+    (error) => error instanceof CustomerPortalError && error.statusCode === 403,
+  );
+});
+
+test('customer can cancel their own upcoming class schedule', async () => {
+  let received;
+  const service = createCustomerPortalService({
+    repository: createRepository({
+      cancelPortalSchedule: async (...args) => {
+        received = args;
+        return { cancelled: true };
+      },
+    }),
+  });
+
+  const result = await service.cancelSchedule(customerUser, 'schedule-1');
+
+  assert.deepEqual(received, [customerUser.id, 'schedule-1']);
+  assert.deepEqual(result, { cancelled: true });
 });
 
 test('customer membership response includes contact permission for active memberships', async () => {

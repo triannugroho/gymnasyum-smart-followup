@@ -259,6 +259,19 @@ export const cancelCustomerPortalMembershipRequest = (id) =>
 export const getCustomerPortalSchedules = () =>
   apiRequest('/customers/me/schedules');
 
+export const getAvailableCustomerPortalSchedules = () =>
+  apiRequest('/customers/me/schedules/available');
+
+export const bookCustomerPortalSchedule = (id) =>
+  apiRequest(`/customers/me/schedules/${encodeURIComponent(id)}/book`, {
+    method: 'POST',
+  });
+
+export const cancelCustomerPortalSchedule = (id) =>
+  apiRequest(`/customers/me/schedules/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+
 export const getCustomerMembershipRequests = () =>
   apiRequest('/customers/membership-requests');
 

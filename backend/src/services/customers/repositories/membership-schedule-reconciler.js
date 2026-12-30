@@ -34,6 +34,14 @@ const getRemainingSessionsForMembership = async (client, membershipId) => {
          AND membership.membership_end
            >= (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
          AND (
+           membership.session_usage_started_at IS NULL
+           OR (
+             schedule.starts_at >= membership.session_usage_started_at
+             AND COALESCE(attendance.checked_in_at, attendance.created_at)
+               >= membership.session_usage_started_at
+           )
+         )
+         AND (
            (
              schedule.type = 'group_class'
              AND membership_package.usage_type = 'group_class'
@@ -78,6 +86,7 @@ const reconcileFutureBookingsForMembership = async (
     membershipClassId,
     membershipStart,
     membershipEnd,
+    sessionUsageStartedAt,
     gender,
     remainingSessions,
   },
@@ -151,6 +160,10 @@ const reconcileFutureBookingsForMembership = async (
            OR (booking.starts_at AT TIME ZONE 'Asia/Jakarta')::date >= $5
          )
          AND (booking.starts_at AT TIME ZONE 'Asia/Jakarta')::date <= $6
+         AND (
+           $10::timestamptz IS NULL
+           OR booking.starts_at >= $10
+         )
      ),
      ranked_eligible_bookings AS (
        SELECT id,
@@ -177,6 +190,7 @@ const reconcileFutureBookingsForMembership = async (
       gender,
       remainingSessions,
       membershipClassId,
+      sessionUsageStartedAt,
     ],
   );
   const bookingIds = bookingsResult.rows.map(({ id }) => id);

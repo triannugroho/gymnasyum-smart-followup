@@ -122,6 +122,10 @@ export const membershipIdSchema = Joi.object({
   id: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).required(),
 });
 
+export const scheduleIdSchema = Joi.object({
+  id: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).required(),
+});
+
 export const membershipContactPermissionSchema = Joi.object({
   contact_permission: Joi.boolean().strict().required(),
 });

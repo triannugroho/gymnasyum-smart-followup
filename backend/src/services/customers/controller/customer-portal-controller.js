@@ -127,6 +127,24 @@ const getPortalSchedules = handle(
   'schedules',
 );
 
+const getPortalAvailableSchedules = handle(
+  (req) => CustomerPortalService.getAvailableSchedules(req.user.id),
+  'Available customer schedules retrieved successfully.',
+  'schedules',
+);
+
+const bookPortalSchedule = handle(
+  (req) => CustomerPortalService.bookSchedule(req.user, req.validated.id),
+  'Jadwal kelas berhasil diambil.',
+  'booking',
+);
+
+const cancelPortalSchedule = handle(
+  (req) => CustomerPortalService.cancelSchedule(req.user, req.validated.id),
+  'Jadwal kelas berhasil dibatalkan.',
+  'booking',
+);
+
 const getPortalAttendance = handle(
   (req) => CustomerPortalService.getAttendance(req.user.id),
   'Customer attendance retrieved successfully.',
@@ -153,6 +171,9 @@ export {
   approveMembershipRequest,
   rejectMembershipRequest,
   getPortalSchedules,
+  getPortalAvailableSchedules,
+  bookPortalSchedule,
+  cancelPortalSchedule,
   getPortalAttendance,
   getPortalReminders,
 };

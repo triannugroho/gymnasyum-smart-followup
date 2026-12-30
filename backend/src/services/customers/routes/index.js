@@ -24,6 +24,9 @@ import {
   approveMembershipRequest,
   rejectMembershipRequest,
   getPortalSchedules,
+  getPortalAvailableSchedules,
+  bookPortalSchedule,
+  cancelPortalSchedule,
   getPortalAttendance,
   getPortalReminders,
 } from '../controller/customer-portal-controller.js';
@@ -36,6 +39,7 @@ import {
   membershipOptionsQuerySchema,
   createMembershipRequestSchema,
   membershipIdSchema,
+  scheduleIdSchema,
   membershipContactPermissionSchema,
   membershipRequestIdSchema,
 } from '../validator/schema.js';
@@ -131,6 +135,26 @@ router.get(
   authentication,
   authorization('customer'),
   getPortalSchedules,
+);
+router.get(
+  '/me/schedules/available',
+  authentication,
+  authorization('customer'),
+  getPortalAvailableSchedules,
+);
+router.post(
+  '/me/schedules/:id/book',
+  authentication,
+  authorization('customer'),
+  validate(scheduleIdSchema, 'params'),
+  bookPortalSchedule,
+);
+router.delete(
+  '/me/schedules/:id',
+  authentication,
+  authorization('customer'),
+  validate(scheduleIdSchema, 'params'),
+  cancelPortalSchedule,
 );
 router.get(
   '/me/attendance',
