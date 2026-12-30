@@ -461,11 +461,6 @@ const allocateFutureBookingsForMembership = async (
     allocated += 1;
   }
 
-  if (existingCount + allocated < maximumAutomaticBookings) {
-    throw new Error(
-      `Only ${existingCount + allocated} of ${maximumAutomaticBookings} membership sessions could be allocated from SPV schedules.`,
-    );
-  }
   return allocated;
 };
 
