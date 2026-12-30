@@ -241,16 +241,14 @@ function CustomerDashboard() {
     if (pickerTab === 'class') {
       if (!selectedClass || !selectedScheduleId) return;
       const schedule = previewSchedules.find((item) => item.id === selectedScheduleId);
-      const membership = schedule?.eligibleMemberships?.[0];
-      if (!membership) {
-        setRequestError(t('Tidak ada membership aktif yang sesuai untuk jadwal ini.'));
-        return;
-      }
+      const membership = schedule?.eligibleMemberships?.find(
+        (item) => item.remainingSessions !== null && item.remainingSessions > 0,
+      ) || schedule?.eligibleMemberships?.[0];
       setIsSubmittingRequest(true);
       setRequestError('');
       setRequestMessage('');
       try {
-        await bookCustomerPortalSchedule(selectedScheduleId, membership.id);
+        await bookCustomerPortalSchedule(selectedScheduleId, membership?.id);
         setRequestMessage(t('Jadwal kelas berhasil diambil.'));
         setIsPickerOpen(false);
         await refreshPortalScheduleData();
@@ -903,6 +901,17 @@ function CustomerDashboard() {
                     </div>
                   )}
                 </section>
+              )}
+              {pickerTab === 'class' && selectedScheduleId && (
+                <div className="customer-dashboard__quota-status" role="status">
+                  {previewSchedules.find((schedule) => schedule.id === selectedScheduleId)
+                    ?.eligibleMemberships?.some((membership) => (
+                      membership.remainingSessions === null
+                        || membership.remainingSessions > 0
+                    ))
+                    ? t('Jadwal ini akan menggunakan sisa kuota membership aktif yang sesuai.')
+                    : t('Kuota membership aktif sudah penuh; jadwal ini akan otomatis menambah paket kelas baru 1 sesi.')}
+                </div>
               )}
               {requestError && (
                 <p className="customer-dashboard__notice customer-dashboard__notice--error" role="alert">

@@ -64,10 +64,10 @@ test('schedule booking validation requires a schedule UUID', () => {
     }).error,
     undefined,
   );
-  assert.ok(scheduleBookingSchema.validate({}).error);
   assert.equal(scheduleBookingSchema.validate({
     membership_id: '550e8400-e29b-41d4-a716-446655440003',
   }).error, undefined);
+  assert.equal(scheduleBookingSchema.validate({}).error, undefined);
 });
 
 const createRepository = (overrides = {}) => ({
@@ -120,7 +120,33 @@ test('customer schedule booking uses the authenticated customer and reports succ
   );
 
   assert.deepEqual(received, [customerUser.id, 'schedule-1', 'membership-1']);
-  assert.deepEqual(result, { booked: true });
+  assert.deepEqual(result, {
+    booked: true,
+    createdNewMembership: false,
+  });
+});
+
+test('class take lets the backend auto-create a one-session membership when quota is full', async () => {
+  let received;
+  const service = createCustomerPortalService({
+    repository: createRepository({
+      bookPortalSchedule: async (...args) => {
+        received = args;
+        return { booked: true, createdNewMembership: true };
+      },
+    }),
+  });
+
+  const result = await service.bookSchedule(
+    customerUser,
+    'schedule-1',
+  );
+
+  assert.deepEqual(received, [customerUser.id, 'schedule-1', undefined]);
+  assert.deepEqual(result, {
+    booked: true,
+    createdNewMembership: true,
+  });
 });
 
 test('customer dashboard serializes multiple active memberships independently', async () => {

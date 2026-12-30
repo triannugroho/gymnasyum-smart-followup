@@ -131,7 +131,7 @@ export const membershipRequestIdSchema = Joi.object({
 });
 
 export const scheduleBookingSchema = Joi.object({
-  membership_id: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).required(),
+  membership_id: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).optional(),
 });
 
 export const membershipIdSchema = Joi.object({

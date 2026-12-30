@@ -631,7 +631,10 @@ const createCustomerPortalService = ({
           409,
         );
       }
-      return { booked: true };
+      return {
+        booked: true,
+        createdNewMembership: Boolean(result.createdNewMembership),
+      };
     },
 
     async cancelSchedule(user, scheduleId) {

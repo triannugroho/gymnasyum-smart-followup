@@ -635,6 +635,8 @@ const en = {
   'Belum ada jadwal mendatang yang tersedia.': 'No upcoming schedules are available.',
   'Setuju & Ambil Jadwal': 'Agree & Take Schedule',
   'Tidak ada membership aktif yang sesuai untuk jadwal ini.': 'There is no active membership eligible for this schedule.',
+  'Jadwal ini akan menggunakan sisa kuota membership aktif yang sesuai.': 'This schedule will use the remaining quota from an eligible active membership.',
+  'Kuota membership aktif sudah penuh; jadwal ini akan otomatis menambah paket kelas baru 1 sesi.': 'The active membership quota is full; this schedule will automatically add a new 1-session class package.',
   'Paket ini sudah aktif': 'This package is already active',
   'Tambah membership baru': 'Add a new membership',
   'Ganti membership tertentu': 'Replace a specific membership',

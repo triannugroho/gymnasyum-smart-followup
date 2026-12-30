@@ -1322,7 +1322,6 @@ const findPortalSchedulePreviewByUserId = async ({
   const eligibleMemberships = membershipResult.filter((membership) => (
     membership.isCurrent
     && membership.locationId === locationId
-    && (membership.remainingSessions === null || membership.remainingSessions > 0)
   ));
   const schedules = scheduleResult.rows
     .filter((schedule) => (
@@ -1338,11 +1337,6 @@ const findPortalSchedulePreviewByUserId = async ({
       eligibleMemberships: eligibleMemberships
         .filter((membership) => (
           schedule.type === membership.usageType
-          && (
-            schedule.type !== 'group_class'
-            || membership.className == null
-            || membership.className === schedule.className
-          )
         ))
         .map((membership) => ({
           id: membership.id,
@@ -1387,7 +1381,10 @@ const bookPortalSchedule = async (userId, scheduleId, membershipId) => {
        JOIN schedule_packages membership_package
          ON membership_package.id = membership.membership_package_id
        WHERE membership.customer_id = $1
-         AND membership.id = $2
+         AND (
+           $2::uuid IS NULL
+           OR membership.id = $2
+         )
          AND membership.status = 'active'
          AND (
            membership.membership_start IS NULL
@@ -1470,7 +1467,12 @@ const bookPortalSchedule = async (userId, scheduleId, membershipId) => {
       [schedule.startsAt],
     );
     const scheduleDate = scheduleDateResult.rows[0].schedule_date;
-    const membership = membershipResult.rows.find((candidate) => (
+    const genderEligible = !(
+      schedule.type === 'group_class'
+      && String(customer.gender || '').toLowerCase() !== 'female'
+      && /\bwom[ae]n[-\s]+only\b/i.test(schedule.className || '')
+    );
+    const compatibleMemberships = membershipResult.rows.filter((candidate) => (
       candidate.locationId === schedule.locationId
       && candidate.usageType === schedule.type
       && (
@@ -1483,33 +1485,8 @@ const bookPortalSchedule = async (userId, scheduleId, membershipId) => {
         || new Date(schedule.startsAt)
           >= new Date(candidate.sessionUsageStartedAt)
       )
-      && (
-        schedule.type === 'personal_training'
-        || (
-          schedule.classId != null
-          && (
-            candidate.classId == null
-            || candidate.classId === schedule.classId
-          )
-        )
-        || (
-          schedule.classId == null
-          && candidate.classId == null
-          && schedule.packageId != null
-          && schedule.packageId === candidate.packageId
-        )
-      )
-      && (
-        schedule.packageId == null
-        || schedule.packageType === schedule.type
-      )
-      && !(
-        schedule.type === 'group_class'
-        && String(customer.gender || '').toLowerCase() !== 'female'
-        && /\bwom[ae]n[-\s]+only\b/i.test(schedule.className || '')
-      )
     ));
-    if (!membership) {
+    if (!genderEligible) {
       await client.query('ROLLBACK');
       return { invalidMembership: true };
     }
@@ -1580,11 +1557,16 @@ const bookPortalSchedule = async (userId, scheduleId, membershipId) => {
       return { capacityExceeded: true };
     }
 
-    const remainingSessions = await getRemainingSessionsForMembership(
-      client,
-      membership.membershipId,
-    );
-    if (remainingSessions !== null) {
+    let membership = null;
+    for (const candidate of compatibleMemberships) {
+      const remainingSessions = await getRemainingSessionsForMembership(
+        client,
+        candidate.membershipId,
+      );
+      if (remainingSessions === null) {
+        membership = candidate;
+        break;
+      }
       const bookedResult = await client.query(
         `SELECT COUNT(DISTINCT schedule.id)::int AS count
          FROM schedules schedule
@@ -1630,16 +1612,63 @@ const bookPortalSchedule = async (userId, scheduleId, membershipId) => {
              )
            )`,
         [
-          membership.locationId,
+          candidate.locationId,
           customer.id,
-          membership.membershipId,
+          candidate.membershipId,
           scheduleId,
         ],
       );
-      if (bookedResult.rows[0].count >= remainingSessions) {
-        await client.query('ROLLBACK');
-        return { quotaExceeded: true };
+      if (bookedResult.rows[0].count < remainingSessions) {
+        membership = candidate;
+        break;
       }
+    }
+
+    let createdNewMembership = false;
+    if (!membership) {
+      const packageResult = await client.query(
+        `SELECT package.id, package.usage_type
+         FROM gym_location_packages mapping
+         JOIN schedule_packages package
+           ON package.id = mapping.package_id
+           AND package.archived_at IS NULL
+         WHERE mapping.gym_location_id = $1
+           AND mapping.is_available = TRUE
+           AND package.usage_type = $2
+           AND COALESCE(package.session_quota, 0) = 1
+         ORDER BY package.name, package.id
+         LIMIT 1`,
+        [schedule.locationId, schedule.type],
+      );
+      const selectedPackageId = packageResult.rows[0]?.id
+        || schedule.packageId;
+      if (!selectedPackageId) {
+        await client.query('ROLLBACK');
+        return { invalidMembership: true };
+      }
+      const newMembership = await client.query(
+        `INSERT INTO customer_memberships (
+           customer_id, gym_location_id, membership_package_id,
+           membership_class_id, membership_start, membership_end,
+           session_quota, status, created_by, session_usage_started_at
+         )
+         VALUES ($1, $2, $3, $4, (NOW() AT TIME ZONE 'Asia/Jakarta')::date,
+           ((NOW() AT TIME ZONE 'Asia/Jakarta')::date + INTERVAL '1 year')::date,
+           1, 'active', $5, NOW())
+         RETURNING id`,
+        [
+          customer.id,
+          schedule.locationId,
+          selectedPackageId,
+          schedule.classId,
+          userId,
+        ],
+      );
+      membership = {
+        membershipId: newMembership.rows[0].id,
+        locationId: schedule.locationId,
+      };
+      createdNewMembership = true;
     }
 
     const insertResult = await client.query(
@@ -1654,7 +1683,7 @@ const bookPortalSchedule = async (userId, scheduleId, membershipId) => {
       return { alreadyBooked: true };
     }
     await client.query('COMMIT');
-    return { booked: true };
+    return { booked: true, createdNewMembership };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
