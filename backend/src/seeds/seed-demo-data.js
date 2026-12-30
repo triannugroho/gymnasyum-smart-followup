@@ -531,12 +531,150 @@ const findOrCreateSchedule = async (client, adminId, schedule) => {
 };
 
 const addScheduleMember = async (client, scheduleId, customerId) => {
-  await client.query(
-    `INSERT INTO schedule_members (schedule_id, customer_id)
-     VALUES ($1, $2)
-     ON CONFLICT (schedule_id, customer_id) WHERE removed_at IS NULL
-     DO UPDATE SET removed_at = NULL`,
+  const membershipResult = await client.query(
+    `SELECT membership.id
+     FROM schedules schedule
+     LEFT JOIN schedule_classes schedule_class
+       ON schedule_class.id = schedule.class_id
+     JOIN customers customer
+       ON customer.id = $2
+     JOIN customer_memberships membership
+       ON membership.customer_id = $2
+       AND membership.gym_location_id = schedule.gym_location_id
+       AND membership.status = 'active'
+       AND (
+         membership.membership_start IS NULL
+         OR membership.membership_start
+           <= (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
+       )
+       AND membership.membership_end
+         >= (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
+       AND (
+         membership.session_usage_started_at IS NULL
+         OR schedule.starts_at >= membership.session_usage_started_at
+       )
+     JOIN schedule_packages package
+       ON package.id = membership.membership_package_id
+       AND package.usage_type = schedule.type
+     LEFT JOIN LATERAL (
+       SELECT COUNT(DISTINCT attendance.id)::int AS sessions
+       FROM schedule_members used_member
+       JOIN schedules used_schedule
+         ON used_schedule.id = used_member.schedule_id
+       JOIN attendances attendance
+         ON attendance.schedule_id = used_member.schedule_id
+         AND attendance.customer_id = used_member.customer_id
+         AND attendance.status IN ('present', 'late')
+       WHERE used_member.membership_id = membership.id
+         AND used_member.customer_id = customer.id
+         AND used_schedule.gym_location_id = membership.gym_location_id
+         AND (
+           membership.membership_start IS NULL
+           OR membership.membership_start
+             <= (used_schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
+         )
+         AND membership.membership_end
+           >= (used_schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
+         AND (
+           membership.session_usage_started_at IS NULL
+           OR (
+             used_schedule.starts_at >= membership.session_usage_started_at
+             AND COALESCE(
+               attendance.checked_in_at,
+               attendance.created_at
+             ) >= membership.session_usage_started_at
+           )
+         )
+     ) usage ON TRUE
+     LEFT JOIN LATERAL (
+       SELECT COUNT(DISTINCT booked_schedule.id)::int AS sessions
+       FROM schedules booked_schedule
+       JOIN schedule_members booked_member
+         ON booked_member.schedule_id = booked_schedule.id
+         AND booked_member.customer_id = customer.id
+         AND booked_member.membership_id = membership.id
+         AND booked_member.removed_at IS NULL
+       WHERE booked_schedule.status = 'scheduled'
+         AND booked_schedule.deleted_at IS NULL
+         AND booked_schedule.starts_at > NOW()
+         AND booked_schedule.id <> schedule.id
+     ) booked ON TRUE
+     WHERE schedule.id = $1
+       AND (
+         schedule.type <> 'group_class'
+         OR membership.membership_class_id IS NULL
+         OR membership.membership_class_id = schedule.class_id
+       )
+       AND (
+         schedule.package_id IS NULL
+         OR EXISTS (
+           SELECT 1
+           FROM schedule_packages scheduled_package
+           WHERE scheduled_package.id = schedule.package_id
+             AND scheduled_package.usage_type = package.usage_type
+         )
+       )
+       AND (
+         COALESCE(membership.session_quota, package.session_quota) IS NULL
+           OR schedule.starts_at <= NOW()
+         OR COALESCE(usage.sessions, 0) + COALESCE(booked.sessions, 0) < COALESCE(
+             membership.session_quota,
+             package.session_quota
+         )
+       )
+       AND NOT (
+         schedule.type = 'group_class'
+         AND LOWER(COALESCE(customer.gender, '')) <> 'female'
+         AND (
+             LOWER(schedule_class.name) LIKE '%women only%'
+             OR LOWER(schedule_class.name) LIKE '%woman only%'
+             OR LOWER(schedule_class.name) LIKE '%women-only%'
+             OR LOWER(schedule_class.name) LIKE '%woman-only%'
+         )
+       )
+       AND NOT EXISTS (
+         SELECT 1
+         FROM schedules occupied
+         WHERE occupied.status = 'scheduled'
+             AND occupied.deleted_at IS NULL
+             AND occupied.id <> schedule.id
+             AND schedule.starts_at > NOW()
+             AND occupied.starts_at < schedule.ends_at
+             AND occupied.ends_at > schedule.starts_at
+             AND (
+               (
+                 occupied.type = 'personal_training'
+                 AND occupied.customer_id = customer.id
+               )
+               OR EXISTS (
+                 SELECT 1
+                 FROM schedule_members occupied_member
+                 WHERE occupied_member.schedule_id = occupied.id
+                   AND occupied_member.customer_id = customer.id
+                   AND occupied_member.removed_at IS NULL
+               )
+             )
+       )
+     ORDER BY COALESCE(usage.sessions, 0) + COALESCE(booked.sessions, 0),
+       (membership.membership_package_id = schedule.package_id) DESC,
+       membership.membership_end DESC,
+       membership.created_at DESC,
+       membership.id DESC
+     LIMIT 1`,
     [scheduleId, customerId],
+  );
+  if (!membershipResult.rowCount) {
+    throw new Error(
+      `No membership matches fixture schedule ${scheduleId} for customer ${customerId}.`,
+    );
+  }
+  await client.query(
+    `INSERT INTO schedule_members (schedule_id, customer_id, membership_id)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (schedule_id, customer_id) WHERE removed_at IS NULL
+     DO UPDATE SET removed_at = NULL,
+       membership_id = EXCLUDED.membership_id`,
+    [scheduleId, customerId, membershipResult.rows[0].id],
   );
 };
 

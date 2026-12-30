@@ -44,6 +44,8 @@ function CustomerDashboard() {
   const [membershipOptionsLocationId, setMembershipOptionsLocationId] = useState('');
   const [optionsError, setOptionsError] = useState('');
   const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [membershipRequestMode, setMembershipRequestMode] = useState('add');
+  const [targetMembershipId, setTargetMembershipId] = useState('');
   const [selectedPackage, setSelectedPackage] = useState(null);
   const [selectedTrainer, setSelectedTrainer] = useState(null);
   const [isSubmittingRequest, setIsSubmittingRequest] = useState(false);
@@ -51,6 +53,7 @@ function CustomerDashboard() {
   const [isCancellingRequest, setIsCancellingRequest] = useState(false);
   const [requestError, setRequestError] = useState('');
   const [requestMessage, setRequestMessage] = useState('');
+  const [selectedBookingMemberships, setSelectedBookingMemberships] = useState({});
   const hasPendingRequest = dashboard?.membershipRequest?.status === 'pending';
   const schedulePageCount = Math.ceil(schedules.length / schedulePageSize);
   const activeSchedulePage = Math.min(
@@ -168,6 +171,20 @@ function CustomerDashboard() {
     && !optionsError,
   );
 
+  const openMembershipPicker = (mode, membership = null) => {
+    setMembershipRequestMode(mode);
+    setTargetMembershipId(membership?.id || '');
+    setSelectedPackage(null);
+    setSelectedTrainer(null);
+    if (mode === 'replace' && membership?.locationId) {
+      handleLocationSelection(membership.locationId);
+    }
+    setIsPickerOpen(true);
+    setRequestError('');
+    setRequestMessage('');
+    setOptionsError('');
+  };
+
   const handleLocationSelection = (locationId) => {
     setSelectedLocationId(locationId);
     setSelectedPackage(null);
@@ -190,6 +207,10 @@ function CustomerDashboard() {
         location_id: selectedLocationId,
         package_id: selectedPackage.id,
         trainer_id: selectedTrainer.id,
+        request_mode: membershipRequestMode,
+        ...(membershipRequestMode === 'replace'
+          ? { membership_id: targetMembershipId }
+          : {}),
       });
       const location = locations.find((item) => item.id === selectedLocationId);
       setDashboard((current) => ({
@@ -199,6 +220,8 @@ function CustomerDashboard() {
           locationName: location?.name || '',
           packageName: selectedPackage.name,
           usageType: selectedPackage.usageType,
+          requestMode: membershipRequestMode,
+          targetMembershipId,
           trainerId: selectedTrainer.id,
           trainerName: selectedTrainer.name,
           trainerSpecialization: selectedTrainer.specialization,
@@ -257,7 +280,19 @@ function CustomerDashboard() {
     setScheduleActionError('');
     try {
       const data = await getAvailableCustomerPortalSchedules();
-      setAvailableSchedules(data.schedules || []);
+      const schedulesResult = data.schedules || [];
+      setAvailableSchedules(schedulesResult);
+      setSelectedBookingMemberships((current) => {
+        const next = { ...current };
+        schedulesResult.forEach((schedule) => {
+          if (!schedule.eligibleMemberships?.some(
+            (membership) => membership.id === next[schedule.id],
+          )) {
+            next[schedule.id] = schedule.eligibleMemberships?.[0]?.id || '';
+          }
+        });
+        return next;
+      });
     } catch (error) {
       setScheduleActionError(error.message);
     } finally {
@@ -266,11 +301,16 @@ function CustomerDashboard() {
   };
 
   const handleBookSchedule = async (scheduleId) => {
+    const membershipId = selectedBookingMemberships[scheduleId];
+    if (!membershipId) {
+      setScheduleActionError(t('Pilih membership untuk jadwal ini.'));
+      return;
+    }
     setUpdatingScheduleId(scheduleId);
     setScheduleActionError('');
     setScheduleActionMessage('');
     try {
-      await bookCustomerPortalSchedule(scheduleId);
+      await bookCustomerPortalSchedule(scheduleId, membershipId);
       setIsBookingPickerOpen(false);
       setScheduleActionMessage(t('Jadwal kelas berhasil diambil.'));
       await refreshPortalScheduleData();
@@ -297,7 +337,9 @@ function CustomerDashboard() {
   };
 
   const activeMemberships = memberships.filter(
-    (membership) => membership.isCurrent,
+    (membership) => membership.isCurrent
+      && (membership.remainingSessions === null
+        || membership.remainingSessions > 0),
   );
   const hasBookableMembership = activeMemberships.some(
     (membership) => ['group_class', 'personal_training']
@@ -376,9 +418,19 @@ function CustomerDashboard() {
             </article>
           </div>
           <section className="customer-dashboard__section" aria-labelledby="customer-memberships-title">
-            <div className="customer-dashboard__section-heading">
-              <h2 id="customer-memberships-title">{t('Membership aktif')}</h2>
-              <p>{t('Ringkasan paket dan masa berlaku membership Anda.')}</p>
+            <div className="customer-dashboard__section-heading customer-dashboard__membership-heading">
+              <div>
+                <h2 id="customer-memberships-title">{t('Membership aktif')}</h2>
+                <p>{t('Ringkasan paket dan masa berlaku membership Anda.')}</p>
+              </div>
+              <button
+                className="customer-dashboard__primary-button"
+                type="button"
+                onClick={() => openMembershipPicker('add')}
+                disabled={hasPendingRequest}
+              >
+                {t('+ Tambah Paket Baru')}
+              </button>
             </div>
             {activeMemberships.length === 0 && !hasPendingRequest ? (
               <p className="customer-dashboard__empty-state">
@@ -389,6 +441,9 @@ function CustomerDashboard() {
                 {activeMemberships.map((membership) => (
                     <article className="customer-dashboard__detail-card" key={membership.id}>
                       <h3>{membership.packageName || t('Membership')}</h3>
+                      <span className="customer-dashboard__membership-badge">
+                        {t(`membership.type.${membership.usageType}`)}
+                      </span>
                       {membership.className && (
                         <p>{t('Kelas')}: {membership.className}</p>
                       )}
@@ -416,6 +471,14 @@ function CustomerDashboard() {
                           </dd>
                         </div>
                       </dl>
+                      <button
+                        className="customer-dashboard__secondary-button"
+                        type="button"
+                        onClick={() => openMembershipPicker('replace', membership)}
+                        disabled={hasPendingRequest}
+                      >
+                        {t('Ganti / Perpanjang')}
+                      </button>
                     </article>
                   ))}
               </div>
@@ -438,6 +501,10 @@ function CustomerDashboard() {
                             : t('Pengajuan membership sudah ditindaklanjuti SPV.')}
                   </strong>
                   <span>
+                    {dashboard.membershipRequest.requestMode === 'replace'
+                      ? t('Ganti membership tertentu')
+                      : t('Tambah membership baru')}
+                    {' · '}
                     {dashboard.membershipRequest.packageName}
                     {dashboard.membershipRequest.usageType && (
                       <>
@@ -475,23 +542,6 @@ function CustomerDashboard() {
             {requestMessage && <p className="customer-dashboard__notice" role="status">{requestMessage}</p>}
             {requestError && <p className="customer-dashboard__notice customer-dashboard__notice--error" role="alert">{t(requestError)}</p>}
             <div className="customer-dashboard__membership-actions">
-              <button
-                className="customer-dashboard__primary-button"
-                type="button"
-                onClick={() => {
-                  setSelectedPackage(null);
-                  setSelectedTrainer(null);
-                  setIsPickerOpen(true);
-                  setRequestError('');
-                  setRequestMessage('');
-                  setOptionsError('');
-                }}
-                disabled={hasPendingRequest}
-              >
-                {activeMemberships.length
-                  ? t('Ganti atau perpanjang paket')
-                  : t('Pilih paket membership')}
-              </button>
               {hasPendingRequest && (
                 <span>{t('Satu pengajuan membership Anda sedang menunggu tindak lanjut.')}</span>
               )}
@@ -533,6 +583,11 @@ function CustomerDashboard() {
                   {visibleSchedules.map((schedule) => (
                     <article className="customer-dashboard__detail-card customer-dashboard__schedule-card" key={schedule.id}>
                       <h3>{schedule.title}</h3>
+                      {schedule.membershipPackageName && (
+                        <span className="customer-dashboard__membership-badge">
+                          {schedule.membershipPackageName}
+                        </span>
+                      )}
                       <dl className="customer-dashboard__schedule-details">
                         <div>
                           <dt>{t('Waktu mulai')}</dt>
@@ -642,6 +697,11 @@ function CustomerDashboard() {
                   <article className="customer-dashboard__available-schedule" key={schedule.id}>
                     <div>
                       <strong>{schedule.title}</strong>
+                      {schedule.eligibleMemberships?.length === 1 && (
+                        <span className="customer-dashboard__membership-badge">
+                          {schedule.eligibleMemberships[0].packageName}
+                        </span>
+                      )}
                       <span>{formatDateTime(schedule.startsAt)}</span>
                       <span>{schedule.location || t('Belum ditentukan')}</span>
                       <span>
@@ -649,6 +709,33 @@ function CustomerDashboard() {
                           count: formatNumber(schedule.availableSlots),
                         })}
                       </span>
+                      {schedule.eligibleMemberships?.length > 1 ? (
+                        <label className="customer-dashboard__booking-membership">
+                          <span>{t('Paket untuk jadwal ini')}</span>
+                          <select
+                            value={selectedBookingMemberships[schedule.id] || ''}
+                            onChange={(event) => setSelectedBookingMemberships(
+                              (current) => ({
+                                ...current,
+                                [schedule.id]: event.target.value,
+                              }),
+                            )}
+                          >
+                            {schedule.eligibleMemberships.map((membership) => (
+                              <option key={membership.id} value={membership.id}>
+                                {membership.packageName}
+                                {membership.remainingSessions !== null
+                                  ? ` · ${t('Sisa sesi')}: ${formatNumber(membership.remainingSessions)}`
+                                  : ''}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      ) : (
+                        <span>
+                          {schedule.eligibleMemberships?.[0]?.packageName}
+                        </span>
+                      )}
                     </div>
                     <button
                       className="customer-dashboard__primary-button"
@@ -673,7 +760,9 @@ function CustomerDashboard() {
       </Modal>
       <Modal
         open={isPickerOpen}
-        title={t('Pilih membership dan trainer')}
+        title=        {membershipRequestMode === 'add'
+          ? t('Tambah paket baru')
+          : t('Ganti / Perpanjang')}
         onClose={() => setIsPickerOpen(false)}
         closeDisabled={isSubmittingRequest}
         size="medium"
@@ -735,30 +824,44 @@ function CustomerDashboard() {
               {!optionsLoading && !optionsError && selectedLocationId && (
                 membershipOptions.length ? (
                   <div className="customer-dashboard__package-options">
-                    {membershipOptions.map((packageOption) => (
-                      <button
-                        className={`customer-dashboard__package-card ${
-                          selectedPackage?.id === packageOption.id ? 'is-selected' : ''
-                        }`}
-                        key={packageOption.id}
-                        type="button"
-                        aria-pressed={selectedPackage?.id === packageOption.id}
-                        onClick={() => {
-                          setSelectedPackage(packageOption);
-                          setSelectedTrainer(null);
-                          setRequestError('');
-                        }}
-                      >
-                        <span>
-                          <strong>{packageOption.name}</strong>
-                          {packageOption.sessionQuota !== null
-                            && packageOption.sessionQuota !== undefined && (
-                              <small>{formatNumber(packageOption.sessionQuota)} {t('sesi')}</small>
-                            )}
-                        </span>
-                        <span>{t(selectedPackage?.id === packageOption.id ? 'Dipilih' : 'Pilih paket')}</span>
-                      </button>
-                    ))}
+                    {membershipOptions.map((packageOption) => {
+                      const duplicateActivePackage = membershipRequestMode === 'add'
+                        && activeMemberships.some((membership) => (
+                          membership.packageId === packageOption.id
+                          && membership.locationId === selectedLocationId
+                        ));
+                      const isSelected = selectedPackage?.id === packageOption.id;
+                      return (
+                        <button
+                          className={`customer-dashboard__package-card ${
+                            isSelected ? 'is-selected' : ''
+                          }`}
+                          key={packageOption.id}
+                          type="button"
+                          aria-pressed={isSelected}
+                          disabled={duplicateActivePackage}
+                          onClick={() => {
+                            setSelectedPackage(packageOption);
+                            setSelectedTrainer(null);
+                            setRequestError('');
+                          }}
+                        >
+                          <span>
+                            <strong>{packageOption.name}</strong>
+                            <small>{t(`membership.type.${packageOption.usageType}`)}</small>
+                            {packageOption.sessionQuota !== null
+                              && packageOption.sessionQuota !== undefined && (
+                                <small>{formatNumber(packageOption.sessionQuota)} {t('sesi')}</small>
+                              )}
+                          </span>
+                          <span>
+                            {duplicateActivePackage
+                              ? t('Paket ini sudah aktif')
+                              : t(isSelected ? 'Dipilih' : 'Pilih paket')}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 ) : (
                   <p className="customer-dashboard__empty-state">{t('Belum ada paket aktif untuk cabang ini.')}</p>
@@ -797,7 +900,9 @@ function CustomerDashboard() {
               )}
               {selectedPackage && selectedTrainer && (
                 <div className="customer-dashboard__confirmation">
-                  <p>{t('Anda akan mengajukan paket berikut ke SPV cabang untuk ditindaklanjuti.')}</p>
+                  <p>{membershipRequestMode === 'add'
+                    ? t('Anda akan mengajukan paket tambahan berikut ke SPV cabang.')
+                    : t('Anda akan mengajukan penggantian membership berikut ke SPV cabang.')}</p>
                   <strong>{selectedPackage.name}</strong>
                   <span>{locations.find((location) => location.id === selectedLocationId)?.name}</span>
                   <span>

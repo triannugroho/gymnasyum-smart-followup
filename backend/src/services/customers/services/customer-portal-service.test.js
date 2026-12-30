@@ -7,6 +7,7 @@ import {
 import {
   createMembershipRequestSchema,
   membershipContactPermissionSchema,
+  scheduleBookingSchema,
   scheduleIdSchema,
 } from '../validator/schema.js';
 
@@ -27,6 +28,17 @@ test('membership request validation requires a trainer UUID', () => {
     }).error,
     undefined,
   );
+  assert.ok(createMembershipRequestSchema.validate({
+    ...selection,
+    trainer_id: '550e8400-e29b-41d4-a716-446655440002',
+    request_mode: 'replace',
+  }).error);
+  assert.equal(createMembershipRequestSchema.validate({
+    ...selection,
+    trainer_id: '550e8400-e29b-41d4-a716-446655440002',
+    request_mode: 'replace',
+    membership_id: '550e8400-e29b-41d4-a716-446655440003',
+  }).error, undefined);
 });
 
 test('contact permission validation accepts only a required boolean', () => {
@@ -52,6 +64,10 @@ test('schedule booking validation requires a schedule UUID', () => {
     }).error,
     undefined,
   );
+  assert.ok(scheduleBookingSchema.validate({}).error);
+  assert.equal(scheduleBookingSchema.validate({
+    membership_id: '550e8400-e29b-41d4-a716-446655440003',
+  }).error, undefined);
 });
 
 const createRepository = (overrides = {}) => ({
@@ -97,10 +113,62 @@ test('customer schedule booking uses the authenticated customer and reports succ
     }),
   });
 
-  const result = await service.bookSchedule(customerUser, 'schedule-1');
+  const result = await service.bookSchedule(
+    customerUser,
+    'schedule-1',
+    'membership-1',
+  );
 
-  assert.deepEqual(received, [customerUser.id, 'schedule-1']);
+  assert.deepEqual(received, [customerUser.id, 'schedule-1', 'membership-1']);
   assert.deepEqual(result, { booked: true });
+});
+
+test('customer dashboard serializes multiple active memberships independently', async () => {
+  const service = createCustomerPortalService({
+    repository: createRepository({
+      findPortalMembershipsByUserId: async () => [
+        {
+          id: 'group-membership',
+          packageId: 'group-package',
+          packageName: 'Group Class Regular 12 sesi',
+          usageType: 'group_class',
+          locationId: 'branch-1',
+          locationName: 'Gymnasyum Bintaro',
+          status: 'active',
+          isCurrent: true,
+          sessionQuota: 12,
+          usedSessions: 1,
+        },
+        {
+          id: 'pt-membership',
+          packageId: 'pt-package',
+          packageName: 'Personal Training 8 sesi',
+          usageType: 'personal_training',
+          locationId: 'branch-1',
+          locationName: 'Gymnasyum Bintaro',
+          status: 'active',
+          isCurrent: true,
+          sessionQuota: 8,
+          usedSessions: 3,
+        },
+      ],
+    }),
+  });
+
+  const memberships = await service.getMemberships(customerUser.id);
+
+  assert.equal(memberships.length, 2);
+  assert.deepEqual(
+    memberships.map(({ id, remainingSessions, locationId }) => ({
+      id,
+      remainingSessions,
+      locationId,
+    })),
+    [
+      { id: 'group-membership', remainingSessions: 11, locationId: 'branch-1' },
+      { id: 'pt-membership', remainingSessions: 5, locationId: 'branch-1' },
+    ],
+  );
 });
 
 test('schedule booking rejects invalid membership and non-customer roles', async () => {
@@ -326,6 +394,8 @@ test('customer membership requests use the authenticated customer and chosen opt
     locationId: 'location-1',
     packageId: 'package-1',
     trainerId: 'trainer-1',
+    requestMode: undefined,
+    membershipId: undefined,
   });
   assert.equal(result.status, 'pending');
 });

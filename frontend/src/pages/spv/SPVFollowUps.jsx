@@ -559,6 +559,11 @@ function SPVFollowUps({
                       ? ` · ${t(`membership.type.${request.usageType}`)}`
                       : ''}
                   </span>
+                  <span>
+                    {request.requestMode === 'replace'
+                      ? t('Ganti membership tertentu')
+                      : t('Tambah membership baru')}
+                  </span>
                   {request.trainerName && (
                     <span>
                       {t('Trainer')}: {request.trainerName}
@@ -1013,7 +1018,9 @@ function SPVFollowUps({
           <div className="spv-membership-decision-modal__content">
             <p>
               {membershipRequestDecision.decision === 'approve'
-                ? t('Pengajuan ini akan mengaktifkan membership selama 1 tahun mulai hari ini. Membership aktif customer di cabang yang sama akan dinonaktifkan.')
+                ? t(membershipRequestDecision.request.requestMode === 'replace'
+                  ? 'Persetujuan ini mengganti membership yang dipilih selama 1 tahun.'
+                  : 'Persetujuan ini menambahkan membership baru selama 1 tahun dan mempertahankan membership aktif lainnya.')
                 : t('Pengajuan ini akan ditolak dan customer dapat mengajukan paket kembali.')}
             </p>
             <strong>{membershipRequestDecision.request.customerName}</strong>

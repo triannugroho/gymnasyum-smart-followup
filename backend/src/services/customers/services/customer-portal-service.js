@@ -151,9 +151,11 @@ const serializeProfile = (customer) => ({
 
 const serializeMembership = (membership) => ({
   id: membership.id,
+  packageId: membership.packageId,
   packageName: membership.packageName,
   usageType: membership.usageType,
   className: membership.className,
+  locationId: membership.locationId,
   locationName: membership.locationName,
   membershipStart: membership.membershipStart,
   membershipEnd: membership.membershipEnd,
@@ -182,6 +184,8 @@ const serializeDashboard = (dashboard) => {
         packageId: request.packageId,
         packageName: request.packageName,
         usageType: request.usageType,
+        requestMode: request.requestMode,
+        targetMembershipId: request.targetMembershipId,
         trainerId: request.trainerId,
         trainerName: request.trainerName,
         trainerSpecialization: request.trainerSpecialization,
@@ -192,6 +196,8 @@ const serializeDashboard = (dashboard) => {
 
 const serializeSchedule = (schedule) => ({
   id: schedule.id,
+  membershipId: schedule.membershipId,
+  membershipPackageName: schedule.membershipPackageName,
   title: schedule.title,
   type: schedule.type,
   startsAt: schedule.startsAt,
@@ -200,6 +206,11 @@ const serializeSchedule = (schedule) => ({
   location: schedule.location,
   capacity: schedule.capacity,
   availableSlots: schedule.availableSlots,
+  eligibleMemberships: schedule.eligibleMemberships?.map((membership) => ({
+    id: membership.id,
+    packageName: membership.packageName,
+    remainingSessions: membership.remainingSessions,
+  })) || [],
 });
 
 const serializeAttendance = (attendance) => ({
@@ -287,6 +298,12 @@ const createCustomerPortalService = ({
     if (result.invalidOption) {
       throw new CustomerPortalError(
         'Customer, cabang, paket, atau trainer sudah tidak aktif. Pengajuan tidak dapat disetujui.',
+        409,
+      );
+    }
+    if (result.duplicateActivePackage) {
+      throw new CustomerPortalError(
+        'Paket identik masih aktif. Pengajuan tidak dapat disetujui.',
         409,
       );
     }
@@ -426,7 +443,13 @@ const createCustomerPortalService = ({
       return options;
     },
 
-    async createMembershipRequest(user, { locationId, packageId, trainerId }) {
+    async createMembershipRequest(user, {
+      locationId,
+      packageId,
+      trainerId,
+      requestMode,
+      membershipId,
+    }) {
       requireRole(user, 'customer');
       await requireLinkedCustomer(user.id);
       const customerRepository = await getRepository();
@@ -435,6 +458,8 @@ const createCustomerPortalService = ({
         locationId,
         packageId,
         trainerId,
+        requestMode,
+        membershipId,
       });
       if (result.customerNotFound) {
         throw new CustomerPortalError(UNLINKED_ERROR, 404);
@@ -448,6 +473,12 @@ const createCustomerPortalService = ({
       if (result.pendingRequestExists) {
         throw new CustomerPortalError(
           'Masih ada pengajuan membership yang menunggu tindak lanjut SPV.',
+          409,
+        );
+      }
+      if (result.duplicateActivePackage) {
+        throw new CustomerPortalError(
+          'Paket identik masih aktif. Pilih Ganti / Perpanjang pada membership tersebut.',
           409,
         );
       }
@@ -513,13 +544,14 @@ const createCustomerPortalService = ({
       return schedules.map(serializeSchedule);
     },
 
-    async bookSchedule(user, scheduleId) {
+    async bookSchedule(user, scheduleId, membershipId) {
       requireRole(user, 'customer');
       await requireLinkedCustomer(user.id);
       const customerRepository = await getRepository();
       const result = await customerRepository.bookPortalSchedule(
         user.id,
         scheduleId,
+        membershipId,
       );
       if (result.notFound) {
         throw new CustomerPortalError(

@@ -239,13 +239,14 @@ const getMemberScheduleStates = async (
   classId,
   packageId,
   locationId,
+  startsAt,
   excludedScheduleId,
 ) => {
   if (!ids.length) return new Map();
   const result = await client.query(
     `WITH eligible_memberships AS (
-       SELECT DISTINCT ON (membership.customer_id)
-         membership.customer_id,
+       SELECT        membership.id AS membership_id,
+       membership.customer_id,
          membership.gym_location_id,
          membership.membership_class_id,
          membership.membership_package_id,
@@ -268,6 +269,17 @@ const getMemberScheduleStates = async (
          )
          AND membership.membership_end
            >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+         AND (
+           membership.membership_start IS NULL
+           OR membership.membership_start
+             <= ($6::timestamptz AT TIME ZONE 'Asia/Jakarta')::date
+         )
+         AND membership.membership_end
+           >= ($6::timestamptz AT TIME ZONE 'Asia/Jakarta')::date
+         AND (
+           membership.session_usage_started_at IS NULL
+           OR $6::timestamptz >= membership.session_usage_started_at
+         )
          AND (
            (
              $2 = 'group_class'
@@ -299,6 +311,7 @@ const getMemberScheduleStates = async (
          membership.id DESC
      )
      SELECT membership.customer_id AS "customerId",
+       membership.membership_id AS "membershipId",
        membership.session_quota AS "sessionQuota",
        membership.membership_class_id AS "membershipClassId",
      membership.membership_package_id AS "membershipPackageId",
@@ -312,6 +325,13 @@ const getMemberScheduleStates = async (
          WHERE attendance.customer_id = membership.customer_id
            AND attendance.status IN ('present', 'late')
            AND attended_schedule.gym_location_id = membership.gym_location_id
+           AND EXISTS (
+             SELECT 1
+             FROM schedule_members attended_member
+             WHERE attended_member.schedule_id = attended_schedule.id
+               AND attended_member.customer_id = membership.customer_id
+               AND attended_member.membership_id = membership.membership_id
+           )
            AND (
              membership.membership_start IS NULL
              OR membership.membership_start
@@ -356,66 +376,74 @@ const getMemberScheduleStates = async (
        ON schedule.status = 'scheduled'
        AND schedule.deleted_at IS NULL
        AND schedule.ends_at > NOW()
-       AND ($6::uuid IS NULL OR schedule.id <> $6)
-       AND (
-         schedule.customer_id = membership.customer_id
-         OR EXISTS (
-           SELECT 1
-           FROM schedule_members schedule_member
-           WHERE schedule_member.schedule_id = schedule.id
-             AND schedule_member.customer_id = membership.customer_id
-             AND schedule_member.removed_at IS NULL
-         )
+       AND ($7::uuid IS NULL OR schedule.id <> $7)
+       AND EXISTS (
+         SELECT 1
+         FROM schedule_members schedule_member
+         WHERE schedule_member.schedule_id = schedule.id
+           AND schedule_member.customer_id = membership.customer_id
+           AND schedule_member.membership_id = membership.membership_id
+           AND schedule_member.removed_at IS NULL
        )
      LEFT JOIN schedule_packages schedule_package
        ON schedule_package.id = schedule.package_id
      ORDER BY membership.customer_id, schedule.starts_at`,
-    [ids, type, classId || null, packageId || null, locationId, excludedScheduleId || null],
+    [
+      ids,
+      type,
+      classId || null,
+      packageId || null,
+      locationId,
+      startsAt,
+      excludedScheduleId || null,
+    ],
   );
-  const states = new Map(ids.map((id) => [id, {
-    sessionQuota: null,
-    completedSessions: 0,
-    membershipClassId: null,
-    membershipPackageId: null,
-    packageType: null,
-    sessionUsageStartedAt: null,
-    scheduledSessions: [],
-  }]));
+  const states = new Map(ids.map((id) => [id, { memberships: [] }]));
   const resolvedCustomers = new Set();
   for (const row of result.rows) {
     const state = states.get(row.customerId);
     resolvedCustomers.add(row.customerId);
-    state.sessionQuota = row.sessionQuota;
-    state.completedSessions = row.completedSessions;
-    state.membershipClassId = row.membershipClassId;
-    state.membershipPackageId = row.membershipPackageId;
-    state.packageType = row.packageType;
-    state.sessionUsageStartedAt = row.sessionUsageStartedAt;
+    let membership = state.memberships.find(
+      (candidate) => candidate.id === row.membershipId,
+    );
+    if (!membership) {
+      membership = {
+        id: row.membershipId,
+        sessionQuota: row.sessionQuota,
+        completedSessions: row.completedSessions,
+        membershipClassId: row.membershipClassId,
+        membershipPackageId: row.membershipPackageId,
+        packageType: row.packageType,
+        sessionUsageStartedAt: row.sessionUsageStartedAt,
+        scheduledSessions: [],
+      };
+      state.memberships.push(membership);
+    }
     if (row.scheduleId) {
-      state.scheduledSessions.push({
+      membership.scheduledSessions.push({
         id: row.scheduleId,
         startsAt: row.startsAt,
         endsAt: row.endsAt,
-        sessionUsageStartedAt: state.sessionUsageStartedAt,
+        sessionUsageStartedAt: membership.sessionUsageStartedAt,
         countsTowardQuota: row.scheduleLocationId === locationId
           && row.scheduleType === type
           && (
-            state.sessionUsageStartedAt == null
-            || new Date(row.startsAt) >= new Date(state.sessionUsageStartedAt)
+            membership.sessionUsageStartedAt == null
+            || new Date(row.startsAt) >= new Date(membership.sessionUsageStartedAt)
           )
           && (
             row.schedulePackageId == null
-            || row.schedulePackageType === state.packageType
+            || row.schedulePackageType === membership.packageType
           )
           && (
             type !== 'group_class'
-            || row.membershipClassId == null
-            || row.scheduleClassId === row.membershipClassId
+            || membership.membershipClassId == null
+            || row.scheduleClassId === membership.membershipClassId
           )
           && (
             type !== 'personal_training'
             || row.schedulePackageId == null
-            || row.schedulePackageId === state.membershipPackageId
+            || row.schedulePackageId === membership.membershipPackageId
           ),
       });
     }
@@ -443,25 +471,80 @@ const validateMemberScheduleLimits = async (
     data.starts_at,
     excludedScheduleId,
   );
-  for (const state of states.values()) {
-    const result = evaluateMemberScheduleLimits({
+  const scheduleResult = await client.query(
+    `SELECT schedule_member.customer_id AS "customerId",
+       schedule.id,
+       schedule.starts_at AS "startsAt",
+       schedule.ends_at AS "endsAt"
+     FROM schedule_members schedule_member
+     JOIN schedules schedule
+       ON schedule.id = schedule_member.schedule_id
+     WHERE schedule_member.customer_id = ANY($1::uuid[])
+       AND schedule_member.removed_at IS NULL
+       AND schedule.status = 'scheduled'
+       AND schedule.deleted_at IS NULL
+       AND schedule.ends_at > NOW()
+       AND ($2::uuid IS NULL OR schedule.id <> $2)
+     UNION
+     SELECT schedule.customer_id,
+       schedule.id,
+       schedule.starts_at,
+       schedule.ends_at
+     FROM schedules schedule
+     WHERE schedule.customer_id = ANY($1::uuid[])
+       AND schedule.status = 'scheduled'
+       AND schedule.deleted_at IS NULL
+       AND schedule.ends_at > NOW()
+       AND ($2::uuid IS NULL OR schedule.id <> $2)
+       AND NOT EXISTS (
+         SELECT 1
+         FROM schedule_members schedule_member
+         WHERE schedule_member.schedule_id = schedule.id
+           AND schedule_member.customer_id = schedule.customer_id
+           AND schedule_member.removed_at IS NULL
+       )`,
+    [ids, excludedScheduleId],
+  );
+  const schedulesByCustomer = new Map(ids.map((id) => [id, []]));
+  for (const schedule of scheduleResult.rows) {
+    schedulesByCustomer.get(schedule.customerId)?.push(schedule);
+  }
+  const membershipIds = new Map();
+  for (const [customerId, state] of states) {
+    const globalLimit = evaluateMemberScheduleLimits({
       startsAt: data.starts_at,
       endsAt: data.ends_at,
-      ...state,
+      sessionQuota: null,
+      completedSessions: 0,
+      scheduledSessions: schedulesByCustomer.get(customerId) || [],
     });
-    if (result.timeConflict || result.quotaExceeded) return result;
+    if (globalLimit.timeConflict) return { timeConflict: true };
+    const membership = state.memberships.find((candidate) => (
+      !evaluateMemberScheduleLimits({
+        startsAt: data.starts_at,
+        endsAt: data.ends_at,
+        ...candidate,
+      }).quotaExceeded
+    ));
+    if (!membership) return { quotaExceeded: true };
+    membershipIds.set(customerId, membership.id);
   }
-  return { timeConflict: false, quotaExceeded: false };
+  return { membershipIds };
 };
 
-const addMembers = async (client, scheduleId, ids) => {
+const addMembers = async (client, scheduleId, ids, membershipIds) => {
   for (const customerId of ids) {
+    const membershipId = membershipIds.get(customerId);
+    if (!membershipId) {
+      throw new Error('A valid membership was not resolved for a schedule participant.');
+    }
     await client.query(
-      `INSERT INTO schedule_members (schedule_id, customer_id)
-       VALUES ($1, $2)
+      `INSERT INTO schedule_members (schedule_id, customer_id, membership_id)
+       VALUES ($1, $2, $3)
        ON CONFLICT (schedule_id, customer_id) WHERE removed_at IS NULL
-       DO UPDATE SET removed_at = NULL`,
-      [scheduleId, customerId],
+       DO UPDATE SET removed_at = NULL,
+         membership_id = EXCLUDED.membership_id`,
+      [scheduleId, customerId, membershipId],
     );
   }
 };
@@ -705,7 +788,12 @@ const create = async (data, createdBy, locationId) => {
       ],
     );
 
-    await addMembers(client, result.rows[0].id, participantIds);
+    await addMembers(
+      client,
+      result.rows[0].id,
+      participantIds,
+      scheduleLimitResult.membershipIds,
+    );
     await ReminderSchedulerService.reconcileScheduleReminders(
       client,
       result.rows[0].id,
@@ -816,6 +904,7 @@ const update = async (id, data, locationId) => {
       await client.query('ROLLBACK');
       return { invalidMembership: true };
     }
+    let membershipIds = new Map();
     if (existing.status === 'scheduled') {
       const scheduleLimitResult = await validateMemberScheduleLimits(
         client,
@@ -832,6 +921,17 @@ const update = async (id, data, locationId) => {
         await client.query('ROLLBACK');
         return scheduleLimitResult;
       }
+      membershipIds = scheduleLimitResult.membershipIds;
+    } else {
+      const currentMemberships = await client.query(
+        `SELECT customer_id AS "customerId", membership_id AS "membershipId"
+         FROM schedule_members
+         WHERE schedule_id = $1 AND removed_at IS NULL`,
+        [id],
+      );
+      membershipIds = new Map(currentMemberships.rows.map(
+        ({ customerId, membershipId }) => [customerId, membershipId],
+      ));
     }
 
     const scheduleType = data.type;
@@ -903,7 +1003,7 @@ const update = async (id, data, locationId) => {
          AND NOT (customer_id = ANY($2::uuid[]))`,
       [id, memberIds],
     );
-    await addMembers(client, id, memberIds);
+    await addMembers(client, id, memberIds, membershipIds);
 
     const invalidateDraft = existing.title !== title
       || existing.classId !== (masterData.class_id || null)

@@ -40,6 +40,7 @@ import {
   createMembershipRequestSchema,
   membershipIdSchema,
   scheduleIdSchema,
+  scheduleBookingSchema,
   membershipContactPermissionSchema,
   membershipRequestIdSchema,
 } from '../validator/schema.js';
@@ -61,6 +62,20 @@ const validate = (schema, source = 'body') => (req, res, next) => {
 };
 
 const validateId = validate(customerIdSchema, 'params');
+
+const validateScheduleBooking = (req, res, next) => {
+  const params = scheduleIdSchema.validate(req.params);
+  const body = scheduleBookingSchema.validate(req.body);
+  const error = params.error || body.error;
+  if (error) {
+    return res.status(400).json({
+      status: 'error',
+      message: error.details[0].message,
+    });
+  }
+  req.validated = { ...params.value, ...body.value };
+  return next();
+};
 
 const validateMembershipContactPermission = (req, res, next) => {
   const params = membershipIdSchema.validate(req.params);
@@ -146,7 +161,7 @@ router.post(
   '/me/schedules/:id/book',
   authentication,
   authorization('customer'),
-  validate(scheduleIdSchema, 'params'),
+  validateScheduleBooking,
   bookPortalSchedule,
 );
 router.delete(

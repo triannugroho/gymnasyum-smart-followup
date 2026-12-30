@@ -262,9 +262,10 @@ export const getCustomerPortalSchedules = () =>
 export const getAvailableCustomerPortalSchedules = () =>
   apiRequest('/customers/me/schedules/available');
 
-export const bookCustomerPortalSchedule = (id) =>
+export const bookCustomerPortalSchedule = (id, membershipId) =>
   apiRequest(`/customers/me/schedules/${encodeURIComponent(id)}/book`, {
     method: 'POST',
+    body: JSON.stringify({ membership_id: membershipId }),
   });
 
 export const cancelCustomerPortalSchedule = (id) =>

@@ -33,6 +33,13 @@ const historicalMembershipScheduleConditions = `
         >= membership.session_usage_started_at
     )
   )
+  AND EXISTS (
+    SELECT 1
+    FROM schedule_members used_member
+    WHERE used_member.schedule_id = schedule.id
+      AND used_member.customer_id = membership.customer_id
+      AND used_member.membership_id = membership.id
+  )
   AND (
     (
       schedule.type = 'group_class'
@@ -73,6 +80,7 @@ const customerUpcomingScheduleCtes = `
       membership.gym_location_id,
       membership.membership_class_id,
       membership.membership_package_id,
+      membership_package.name AS package_name,
       membership.membership_start,
       membership.membership_end,
       membership.created_at,
@@ -140,18 +148,16 @@ const customerUpcomingScheduleCtes = `
         membership.session_usage_started_at IS NULL
         OR schedule.starts_at >= membership.session_usage_started_at
       )
-      AND (
-        (
-          schedule.type = 'personal_training'
-          AND schedule.customer_id = customer.id
-        )
-        OR EXISTS (
-          SELECT 1
-          FROM schedule_members schedule_member
-          WHERE schedule_member.schedule_id = schedule.id
-            AND schedule_member.customer_id = customer.id
-            AND schedule_member.removed_at IS NULL
-        )
+      AND EXISTS (
+        SELECT 1
+        FROM schedule_members schedule_member
+        WHERE schedule_member.schedule_id = schedule.id
+          AND schedule_member.customer_id = customer.id
+          AND (
+            schedule_member.membership_id = membership.membership_id
+            OR schedule_member.membership_id IS NULL
+          )
+          AND schedule_member.removed_at IS NULL
       )
       AND (
         schedule.package_id IS NULL
@@ -205,7 +211,7 @@ const customerUpcomingScheduleCtes = `
     WHERE schedule.membership_rank = 1
   ),
   capped_schedules AS (
-    SELECT id, starts_at
+    SELECT id, starts_at, membership_id
     FROM ranked_schedules
     WHERE remaining_sessions IS NULL
       OR schedule_rank <= remaining_sessions
@@ -331,6 +337,8 @@ const createMembershipRequest = async ({
   locationId,
   packageId,
   trainerId,
+  requestMode = 'add',
+  membershipId = null,
 }) => {
   const client = await pool.connect();
   try {
@@ -338,7 +346,8 @@ const createMembershipRequest = async ({
     const customerResult = await client.query(
       `SELECT id
        FROM customers
-       WHERE user_id = $1 AND status = 'active'`,
+       WHERE user_id = $1 AND status = 'active'
+       FOR UPDATE`,
       [userId],
     );
     if (!customerResult.rowCount) {
@@ -375,6 +384,52 @@ const createMembershipRequest = async ({
       return { invalidOption: true };
     }
 
+    if (requestMode === 'replace') {
+      const targetMembership = await client.query(
+        `SELECT id
+         FROM customer_memberships
+         WHERE id = $1
+           AND customer_id = $2
+           AND gym_location_id = $3
+           AND status = 'active'
+           AND membership_end >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+         FOR UPDATE`,
+        [membershipId, customerResult.rows[0].id, locationId],
+      );
+      if (!targetMembership.rowCount) {
+        await client.query('ROLLBACK');
+        return { invalidOption: true };
+      }
+    } else {
+      const duplicateMemberships = await client.query(
+        `SELECT membership.id
+         FROM customer_memberships membership
+         WHERE membership.customer_id = $1
+           AND membership.gym_location_id = $2
+           AND membership.membership_package_id = $3
+           AND membership.status = 'active'
+           AND (
+             membership.membership_start IS NULL
+             OR membership.membership_start
+               <= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+           )
+           AND membership.membership_end
+             >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+         FOR UPDATE`,
+        [customerResult.rows[0].id, locationId, packageId],
+      );
+      for (const duplicate of duplicateMemberships.rows) {
+        const remainingSessions = await getRemainingSessionsForMembership(
+          client,
+          duplicate.id,
+        );
+        if (remainingSessions === null || remainingSessions > 0) {
+          await client.query('ROLLBACK');
+          return { duplicateActivePackage: true };
+        }
+      }
+    }
+
     const pendingResult = await client.query(
       `SELECT id
        FROM customer_membership_requests
@@ -389,12 +444,22 @@ const createMembershipRequest = async ({
 
     const requestResult = await client.query(
       `INSERT INTO customer_membership_requests
-         (customer_id, gym_location_id, package_id, trainer_id)
-       VALUES ($1, $2, $3, $4)
+         (customer_id, gym_location_id, package_id, trainer_id,
+          request_mode, target_membership_id)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING id, customer_id AS "customerId",
          gym_location_id AS "locationId", package_id AS "packageId",
-         trainer_id AS "trainerId", status, created_at AS "createdAt"`,
-      [customerResult.rows[0].id, locationId, packageId, trainerId],
+         trainer_id AS "trainerId", request_mode AS "requestMode",
+         target_membership_id AS "targetMembershipId",
+         status, created_at AS "createdAt"`,
+      [
+        customerResult.rows[0].id,
+        locationId,
+        packageId,
+        trainerId,
+        requestMode,
+        requestMode === 'replace' ? membershipId : null,
+      ],
     );
     await client.query('COMMIT');
     return {
@@ -422,6 +487,8 @@ const findPendingMembershipRequestsByLocationId = async (locationId) => {
        trainer.name AS "trainerName",
        trainer.specialization AS "trainerSpecialization",
        location.name AS "locationName",
+       request.request_mode AS "requestMode",
+       request.target_membership_id AS "targetMembershipId",
        request.created_at AS "createdAt"
      FROM customer_membership_requests request
      JOIN customers customer ON customer.id = request.customer_id
@@ -451,6 +518,8 @@ const processMembershipRequest = async (
          request.gym_location_id AS "locationId",
          request.package_id AS "packageId",
          request.trainer_id AS "trainerId",
+         request.request_mode AS "requestMode",
+         request.target_membership_id AS "targetMembershipId",
          request.status,
          customer.status AS "customerStatus",
          customer.gender
@@ -518,14 +587,88 @@ const processMembershipRequest = async (
       return { invalidOption: true };
     }
 
-    await client.query(
-      `UPDATE customer_memberships
-       SET status = 'inactive', updated_at = NOW()
-       WHERE customer_id = $1
-         AND gym_location_id = $2
-         AND status = 'active'`,
-      [request.customerId, request.locationId],
-    );
+    let replacedMemberships = [];
+    if (request.requestMode === 'replace') {
+      const membershipResult = await client.query(
+        `SELECT membership.id,
+           membership.gym_location_id AS "locationId",
+           membership.membership_package_id AS "packageId",
+           membership.membership_class_id AS "classId",
+           membership.membership_start AS "membershipStart",
+           membership.membership_end AS "membershipEnd",
+           membership.session_usage_started_at AS "sessionUsageStartedAt",
+           package.usage_type AS "packageType"
+         FROM customer_memberships membership
+         JOIN schedule_packages package
+           ON package.id = membership.membership_package_id
+         WHERE membership.customer_id = $1
+           AND membership.gym_location_id = $2
+           AND membership.status = 'active'
+           AND membership.id = $3
+         FOR UPDATE OF membership`,
+        [
+          request.customerId,
+          request.locationId,
+          request.targetMembershipId,
+        ],
+      );
+      if (!request.targetMembershipId || !membershipResult.rowCount) {
+        await client.query('ROLLBACK');
+        return { invalidOption: true };
+      }
+      replacedMemberships = membershipResult.rows;
+      if (replacedMemberships.length) {
+        await client.query(
+          `UPDATE customer_memberships
+           SET status = 'inactive', updated_at = NOW()
+           WHERE id = ANY($1::uuid[])`,
+          [replacedMemberships.map(({ id }) => id)],
+        );
+        for (const membership of replacedMemberships) {
+          await reconcileFutureBookingsForMembership(client, {
+            customerId: request.customerId,
+            locationId: membership.locationId,
+            membershipId: membership.id,
+            packageId: membership.packageId,
+            packageType: membership.packageType,
+            membershipClassId: membership.classId,
+            membershipStart: membership.membershipStart,
+            membershipEnd: membership.membershipEnd,
+            sessionUsageStartedAt: membership.sessionUsageStartedAt,
+            gender: request.gender,
+            remainingSessions: 0,
+          });
+        }
+      }
+    } else {
+      const duplicateMemberships = await client.query(
+        `SELECT membership.id
+         FROM customer_memberships membership
+         WHERE membership.customer_id = $1
+           AND membership.gym_location_id = $2
+           AND membership.membership_package_id = $3
+           AND membership.status = 'active'
+           AND (
+             membership.membership_start IS NULL
+             OR membership.membership_start
+               <= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+           )
+           AND membership.membership_end
+             >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+         FOR UPDATE`,
+        [request.customerId, request.locationId, request.packageId],
+      );
+      for (const duplicate of duplicateMemberships.rows) {
+        const remainingSessions = await getRemainingSessionsForMembership(
+          client,
+          duplicate.id,
+        );
+        if (remainingSessions === null || remainingSessions > 0) {
+          await client.query('ROLLBACK');
+          return { duplicateActivePackage: true };
+        }
+      }
+    }
 
     const membershipResult = await client.query(
       `      WITH approval_date AS (
@@ -563,21 +706,10 @@ const processMembershipRequest = async (
       client,
       membership.id,
     );
-    await reconcileFutureBookingsForMembership(client, {
-      customerId: request.customerId,
-      locationId: request.locationId,
-      packageId: request.packageId,
-      packageType: optionResult.rows[0].usage_type,
-      membershipClassId: null,
-      membershipStart: membership.membershipStart,
-      membershipEnd: membership.membershipEnd,
-      sessionUsageStartedAt: membership.sessionUsageStartedAt,
-      gender: request.gender,
-      remainingSessions,
-    });
     await allocateFutureBookingsForMembership(client, {
       customerId: request.customerId,
       locationId: request.locationId,
+      membershipId: membership.id,
       packageType: optionResult.rows[0].usage_type,
       membershipClassId: null,
       membershipStart: membership.membershipStart,
@@ -632,6 +764,8 @@ const cancelMembershipRequest = async (customerId, id) => {
 const findPortalMembershipsByUserId = async (userId) => {
   const result = await pool.query(
     `SELECT membership.id,
+       membership.membership_package_id AS "packageId",
+       membership.gym_location_id AS "locationId",
        COALESCE(
          membership_package.name,
          membership.package_name_snapshot
@@ -648,7 +782,19 @@ const findPortalMembershipsByUserId = async (userId) => {
        COALESCE(session_usage.used_sessions, 0) AS "usedSessions",
        membership.contact_permission AS "contactPermission",
        membership.status,
-       (${activeMembershipConditions}) AS "isCurrent"
+       (
+         (${activeMembershipConditions})
+         AND (
+           COALESCE(
+             membership.session_quota,
+             membership_package.session_quota
+           ) IS NULL
+           OR COALESCE(session_usage.used_sessions, 0) < COALESCE(
+             membership.session_quota,
+             membership_package.session_quota
+           )
+         )
+       ) AS "isCurrent"
      FROM customers customer
      JOIN customer_memberships membership
        ON membership.customer_id = customer.id
@@ -704,10 +850,9 @@ const findPortalDashboardByUserId = async (userId) => {
      SELECT
        (
          SELECT COUNT(*)::int
-         FROM customer_memberships membership
-         JOIN linked_customer customer
-           ON customer.id = membership.customer_id
-         WHERE ${activeMembershipConditions}
+         FROM membership_capacity membership
+         WHERE membership.session_quota IS NULL
+           OR membership.remaining_sessions > 0
        ) AS "activeMembershipCount",
        (
          SELECT COUNT(DISTINCT schedule.id)::int
@@ -757,6 +902,8 @@ const findPortalDashboardByUserId = async (userId) => {
            'packageId', package.id,
            'packageName', package.name,
            'usageType', package.usage_type,
+           'requestMode', request.request_mode,
+           'targetMembershipId', request.target_membership_id,
            'trainerId', trainer.id,
            'trainerName', trainer.name,
            'trainerSpecialization', trainer.specialization
@@ -786,11 +933,15 @@ const findPortalSchedulesByUserId = async (userId) => {
          ELSE COALESCE(schedule_package.name, 'Personal training')
        END AS title,
        schedule.type,
+       membership.membership_id AS "membershipId",
+       membership.package_name AS "membershipPackageName",
        schedule.starts_at AS "startsAt",
        schedule.ends_at AS "endsAt",
        COALESCE(trainer.name, schedule.trainer_name) AS "trainerName",
        COALESCE(schedule_location.name, schedule.location, gym_location.name) AS location
      FROM capped_schedules capped_schedule
+     JOIN membership_capacity membership
+       ON membership.membership_id = capped_schedule.membership_id
      JOIN schedules schedule
        ON schedule.id = capped_schedule.id
      JOIN customers customer
@@ -826,12 +977,9 @@ const findAvailablePortalSchedulesByUserId = async (userId) => {
      candidate_schedules AS (
        SELECT schedule.id,
          membership.membership_id,
-         ROW_NUMBER() OVER (
-           PARTITION BY schedule.id
-           ORDER BY membership.membership_end DESC,
-             membership.created_at DESC,
-             membership.membership_id DESC
-         ) AS membership_rank
+         membership.package_name,
+         membership.remaining_sessions,
+         COALESCE(booked.booked_sessions, 0) AS booked_sessions
        FROM membership_capacity membership
        JOIN schedules schedule
          ON schedule.gym_location_id = membership.gym_location_id
@@ -993,6 +1141,15 @@ const findAvailablePortalSchedulesByUserId = async (userId) => {
        ELSE COALESCE(schedule_package.name, 'Personal training')
      END AS title,
        schedule.type,
+       candidate.membership_id AS "eligibleMembershipId",
+       candidate.package_name AS "eligibleMembershipPackageName",
+       CASE
+         WHEN candidate.remaining_sessions IS NULL THEN NULL
+         ELSE GREATEST(
+           candidate.remaining_sessions - candidate.booked_sessions,
+           0
+         )
+       END AS "eligibleMembershipRemainingSessions",
        schedule.starts_at AS "startsAt",
        schedule.ends_at AS "endsAt",
      schedule.capacity,
@@ -1025,15 +1182,38 @@ const findAvailablePortalSchedulesByUserId = async (userId) => {
      LEFT JOIN gym_locations gym_location
        ON gym_location.id = schedule.gym_location_id
        AND gym_location.status = 'active'
-     WHERE candidate.membership_rank = 1
      ORDER BY schedule.starts_at, schedule.id
-     LIMIT 50`,
+     LIMIT 200`,
     [userId],
   );
-  return result.rows;
+  const groupedSchedules = new Map();
+  for (const row of result.rows) {
+    let schedule = groupedSchedules.get(row.id);
+    if (!schedule) {
+      schedule = {
+        id: row.id,
+        title: row.title,
+        type: row.type,
+        startsAt: row.startsAt,
+        endsAt: row.endsAt,
+        capacity: row.capacity,
+        availableSlots: row.availableSlots,
+        trainerName: row.trainerName,
+        location: row.location,
+        eligibleMemberships: [],
+      };
+      groupedSchedules.set(row.id, schedule);
+    }
+    schedule.eligibleMemberships.push({
+      id: row.eligibleMembershipId,
+      packageName: row.eligibleMembershipPackageName,
+      remainingSessions: row.eligibleMembershipRemainingSessions,
+    });
+  }
+  return [...groupedSchedules.values()].slice(0, 50);
 };
 
-const bookPortalSchedule = async (userId, scheduleId) => {
+const bookPortalSchedule = async (userId, scheduleId, membershipId) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -1067,6 +1247,7 @@ const bookPortalSchedule = async (userId, scheduleId) => {
        JOIN schedule_packages membership_package
          ON membership_package.id = membership.membership_package_id
        WHERE membership.customer_id = $1
+         AND membership.id = $2
          AND membership.status = 'active'
          AND (
            membership.membership_start IS NULL
@@ -1078,7 +1259,7 @@ const bookPortalSchedule = async (userId, scheduleId) => {
        ORDER BY membership.membership_end DESC,
          membership.created_at DESC,
          membership.id DESC`,
-      [customer.id],
+      [customer.id, membershipId],
     );
 
     const scheduleResult = await client.query(
@@ -1267,6 +1448,11 @@ const bookPortalSchedule = async (userId, scheduleId) => {
       const bookedResult = await client.query(
         `SELECT COUNT(DISTINCT schedule.id)::int AS count
          FROM schedules schedule
+         JOIN schedule_members own_booking
+           ON own_booking.schedule_id = schedule.id
+           AND own_booking.customer_id = $2
+           AND own_booking.membership_id = $3
+           AND own_booking.removed_at IS NULL
          JOIN customer_memberships membership_start
            ON membership_start.id = $3
          JOIN schedule_packages membership_package
@@ -1302,16 +1488,6 @@ const bookPortalSchedule = async (userId, scheduleId) => {
                WHERE scheduled_package.id = schedule.package_id
                  AND scheduled_package.usage_type = membership_package.usage_type
              )
-           )
-           AND (
-             schedule.customer_id = $2
-             OR EXISTS (
-               SELECT 1
-               FROM schedule_members schedule_member
-               WHERE schedule_member.schedule_id = schedule.id
-                 AND schedule_member.customer_id = $2
-                 AND schedule_member.removed_at IS NULL
-             )
            )`,
         [
           membership.locationId,
@@ -1327,11 +1503,11 @@ const bookPortalSchedule = async (userId, scheduleId) => {
     }
 
     const insertResult = await client.query(
-      `INSERT INTO schedule_members (schedule_id, customer_id)
-       VALUES ($1, $2)
+      `INSERT INTO schedule_members (schedule_id, customer_id, membership_id)
+       VALUES ($1, $2, $3)
        ON CONFLICT (schedule_id, customer_id) WHERE removed_at IS NULL
        DO NOTHING`,
-      [scheduleId, customer.id],
+      [scheduleId, customer.id, membership.membershipId],
     );
     if (!insertResult.rowCount) {
       await client.query('ROLLBACK');

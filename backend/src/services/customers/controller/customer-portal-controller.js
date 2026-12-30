@@ -78,6 +78,8 @@ const createPortalMembershipRequest = handle(
     locationId: req.validated.location_id,
     packageId: req.validated.package_id,
     trainerId: req.validated.trainer_id,
+    requestMode: req.validated.request_mode,
+    membershipId: req.validated.membership_id,
   }),
   'Pengajuan membership berhasil dikirim ke SPV cabang.',
   'request',
@@ -134,7 +136,11 @@ const getPortalAvailableSchedules = handle(
 );
 
 const bookPortalSchedule = handle(
-  (req) => CustomerPortalService.bookSchedule(req.user, req.validated.id),
+  (req) => CustomerPortalService.bookSchedule(
+    req.user,
+    req.validated.id,
+    req.validated.membership_id,
+  ),
   'Jadwal kelas berhasil diambil.',
   'booking',
 );

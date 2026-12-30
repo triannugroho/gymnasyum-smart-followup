@@ -177,8 +177,9 @@ const getBranchFixture = async (client, location) => {
     [location.name],
   );
   const memberResult = await client.query(
-    `SELECT DISTINCT ON (customer.id)
-       customer.id,
+    `SELECT customer.id,
+       customer.id AS "customerId",
+       membership.id AS "membershipId",
        customer.name,
        customer.gender,
        membership.membership_package_id AS "packageId",
@@ -266,7 +267,8 @@ const getStartTime = async (client, daysAhead, startsAt) => {
 };
 
 const countsTowardQuota = (branch, member, schedule) => (
-  schedule.gymLocationId === branch.gymLocationId
+  schedule.membershipId === member.membershipId
+  && schedule.gymLocationId === branch.gymLocationId
   && schedule.type === member.packageType
   && (
     member.packageType !== 'group_class'
@@ -281,7 +283,8 @@ const isFixtureBooking = (schedule) => (
 );
 
 const matchesMemberMembership = (branch, member, schedule) => (
-  schedule.gymLocationId === branch.gymLocationId
+  schedule.membershipId === member.membershipId
+  && schedule.gymLocationId === branch.gymLocationId
   && schedule.type === member.packageType
   && (
     schedule.packageType == null
@@ -324,6 +327,7 @@ const getMemberScheduleUsage = async (client, branch, member) => {
        schedule_class.name AS "className",
        schedule.package_id AS "packageId",
        schedule.customer_id AS "customerId",
+       schedule_member.membership_id AS "membershipId",
        schedule.source_type AS "sourceType",
        CASE
          WHEN schedule.customer_id = $1 THEN schedule.source_type
@@ -359,6 +363,13 @@ const getMemberScheduleUsage = async (client, branch, member) => {
        AND attendance.status IN ('present', 'late')
        AND schedule.gym_location_id = $2
        AND schedule.type = $3
+       AND EXISTS (
+       SELECT 1
+       FROM schedule_members attended_member
+       WHERE attended_member.schedule_id = schedule.id
+         AND attended_member.customer_id = attendance.customer_id
+         AND attended_member.membership_id = $8
+       )
        AND (
          schedule.package_id IS NULL
          OR schedule_package.usage_type = $3
@@ -388,6 +399,7 @@ const getMemberScheduleUsage = async (client, branch, member) => {
       member.membershipStart,
       member.membershipEnd,
       member.sessionUsageStartedAt,
+      member.membershipId,
     ],
   );
   return {
@@ -410,9 +422,10 @@ const removeFixtureBooking = async (client, memberId, schedule) => {
      SET removed_at = NOW()
      WHERE schedule_id = $1
        AND customer_id = $2
+       AND membership_id = $3
        AND removed_at IS NULL
        AND source_type = 'fixture'`,
-    [schedule.id, memberId],
+    [schedule.id, memberId, schedule.membershipId],
   );
   let scheduleLink = null;
   if (schedule.customerId === memberId) {
@@ -464,11 +477,8 @@ const reconcileFixtureBookings = async (
   for (const schedule of orderedBookings) {
     const fixtureBooking = isFixtureBooking(schedule);
     const quotaBooking = countsTowardQuota(branch, member, schedule);
-    const invalidMembership = !matchesMemberMembership(
-      branch,
-      member,
-      schedule,
-    );
+    const invalidMembership = schedule.membershipId === member.membershipId
+      && !matchesMemberMembership(branch, member, schedule);
     const overlapsExisting = retained.some((other) => (
       scheduleOverlaps(schedule.startsAt, schedule.endsAt, other)
     ));
@@ -981,6 +991,7 @@ const seedSchedules = async (client, setOperation) => {
         const endsAt = new Date(new Date(startsAt).getTime() + 60 * 60 * 1000);
         const existingAtCandidate = usage.bookings.find((schedule) => (
           schedule.gymLocationId === branch.gymLocationId
+          && schedule.membershipId === membership.membershipId
           && schedule.type === membership.packageType
           && schedule.packageId === membership.packageId
           && (
@@ -989,16 +1000,7 @@ const seedSchedules = async (client, setOperation) => {
           )
           && new Date(schedule.startsAt).getTime() === new Date(startsAt).getTime()
         ));
-        if (existingAtCandidate) {
-          await client.query(
-            `INSERT INTO schedule_members (schedule_id, customer_id)
-             VALUES ($1, $2)
-             ON CONFLICT (schedule_id, customer_id) WHERE removed_at IS NULL
-             DO UPDATE SET removed_at = NULL`,
-            [existingAtCandidate.id, membership.id],
-          );
-          continue;
-        }
+        if (existingAtCandidate) continue;
         if (usage.bookings.some((schedule) => (
           scheduleOverlaps(startsAt, endsAt, schedule)
         ))) continue;
@@ -1015,11 +1017,12 @@ const seedSchedules = async (client, setOperation) => {
           setOperation,
         );
         await client.query(
-          `INSERT INTO schedule_members (schedule_id, customer_id)
-           VALUES ($1, $2)
+          `INSERT INTO schedule_members (schedule_id, customer_id, membership_id)
+           VALUES ($1, $2, $3)
            ON CONFLICT (schedule_id, customer_id) WHERE removed_at IS NULL
-           DO UPDATE SET removed_at = NULL`,
-          [schedule.id, membership.id],
+           DO UPDATE SET removed_at = NULL,
+             membership_id = EXCLUDED.membership_id`,
+          [schedule.id, membership.id, membership.membershipId],
         );
         seeded.add(schedule.id);
         usage.bookings.push(schedule);

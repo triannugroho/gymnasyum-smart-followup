@@ -112,10 +112,20 @@ export const createMembershipRequestSchema = Joi.object({
   location_id: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).required(),
   package_id: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).required(),
   trainer_id: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).required(),
+  request_mode: Joi.string().valid('add', 'replace').default('add'),
+  membership_id: Joi.when('request_mode', {
+    is: 'replace',
+    then: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).required(),
+    otherwise: Joi.forbidden(),
+  }),
 });
 
 export const membershipRequestIdSchema = Joi.object({
   id: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).required(),
+});
+
+export const scheduleBookingSchema = Joi.object({
+  membership_id: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).required(),
 });
 
 export const membershipIdSchema = Joi.object({

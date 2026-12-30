@@ -113,6 +113,7 @@ const getActiveMembers = async (client, locationId) => {
   const result = await client.query(
     `SELECT DISTINCT ON (customer.id)
        customer.id AS customer_id,
+       membership.id AS membership_id,
        customer.name AS customer_name,
        customer_account.name AS account_name,
        membership.membership_class_id AS class_id,
@@ -442,11 +443,11 @@ const ensureSchedule = async ({
   }
 
   await client.query(
-    `INSERT INTO schedule_members (schedule_id, customer_id)
-     VALUES ($1, $2)
+    `INSERT INTO schedule_members (schedule_id, customer_id, membership_id)
+     VALUES ($1, $2, $3)
      ON CONFLICT (schedule_id, customer_id) WHERE removed_at IS NULL
-     DO NOTHING`,
-    [schedule.id, member.customer_id],
+     DO UPDATE SET membership_id = EXCLUDED.membership_id`,
+    [schedule.id, member.customer_id, member.membership_id],
   );
   return schedule;
 };
@@ -543,11 +544,11 @@ const ensureUpcomingSchedules = async ({
 
     for (const member of eligibleMembers) {
       await client.query(
-        `INSERT INTO schedule_members (schedule_id, customer_id)
-         VALUES ($1, $2)
+        `INSERT INTO schedule_members (schedule_id, customer_id, membership_id)
+         VALUES ($1, $2, $3)
          ON CONFLICT (schedule_id, customer_id) WHERE removed_at IS NULL
-         DO NOTHING`,
-        [scheduleId, member.customer_id],
+         DO UPDATE SET membership_id = EXCLUDED.membership_id`,
+        [scheduleId, member.customer_id, member.membership_id],
       );
     }
   }

@@ -112,6 +112,21 @@
   gap: 3px;
 }
 
+.customer-dashboard__membership-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.customer-dashboard__membership-heading > div {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
 .customer-dashboard__section-heading h2 {
   margin: 0;
   color: var(--text-primary);
@@ -193,6 +208,38 @@
   color: var(--text-secondary);
   font-size: var(--gym-font-caption);
   overflow-wrap: anywhere;
+}
+
+.customer-dashboard__membership-badge {
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid color-mix(in srgb, var(--accent-color) 28%, var(--border-color));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent-color) 10%, var(--bg-card));
+  color: var(--accent-ink);
+  font-size: var(--gym-font-caption);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.customer-dashboard__booking-membership {
+  display: grid;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+}
+
+.customer-dashboard__booking-membership select {
+  min-width: 0;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font: inherit;
 }
 
 .customer-dashboard__detail-card,
@@ -550,6 +597,11 @@
   background: var(--bg-hover);
 }
 
+.customer-dashboard__package-card:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .customer-dashboard__package-card.is-selected,
 .customer-dashboard__trainer-card.is-selected {
   border-color: var(--accent-color);
@@ -651,6 +703,10 @@
 
   .customer-dashboard__membership-details {
     gap: 7px;
+  }
+
+  .customer-dashboard__membership-heading {
+    align-items: flex-start;
   }
 
   .customer-dashboard__metrics article {

@@ -26,6 +26,13 @@ const getRemainingSessionsForMembership = async (client, membershipId) => {
        WHERE attendance.customer_id = membership.customer_id
          AND attendance.status IN ('present', 'late')
          AND schedule.gym_location_id = membership.gym_location_id
+         AND EXISTS (
+           SELECT 1
+           FROM schedule_members schedule_member
+           WHERE schedule_member.schedule_id = schedule.id
+             AND schedule_member.customer_id = membership.customer_id
+             AND schedule_member.membership_id = membership.id
+         )
          AND (
            membership.membership_start IS NULL
            OR membership.membership_start
@@ -81,6 +88,7 @@ const reconcileFutureBookingsForMembership = async (
   {
     customerId,
     locationId,
+    membershipId,
     packageId,
     packageType,
     membershipClassId,
@@ -97,14 +105,16 @@ const reconcileFutureBookingsForMembership = async (
          schedule.starts_at,
          schedule.type,
          schedule.customer_id,
+         schedule_member.membership_id,
          schedule.class_id,
          schedule.package_id,
          schedule_package.usage_type AS package_type,
          class.name AS class_name
        FROM schedules schedule
-       LEFT JOIN schedule_members schedule_member
+       JOIN schedule_members schedule_member
          ON schedule_member.schedule_id = schedule.id
          AND schedule_member.customer_id = $1
+         AND schedule_member.membership_id = $11
          AND schedule_member.removed_at IS NULL
        LEFT JOIN schedule_packages schedule_package
          ON schedule_package.id = schedule.package_id
@@ -114,10 +124,6 @@ const reconcileFutureBookingsForMembership = async (
          AND schedule.status = 'scheduled'
          AND schedule.deleted_at IS NULL
          AND schedule.starts_at > NOW()
-         AND (
-           schedule.customer_id = $1
-           OR schedule_member.customer_id = $1
-         )
      ),
      eligible_bookings AS (
        SELECT id, starts_at
@@ -191,6 +197,7 @@ const reconcileFutureBookingsForMembership = async (
       remainingSessions,
       membershipClassId,
       sessionUsageStartedAt,
+      membershipId,
     ],
   );
   const bookingIds = bookingsResult.rows.map(({ id }) => id);
@@ -240,6 +247,7 @@ const allocateFutureBookingsForMembership = async (
   {
     customerId,
     locationId,
+    membershipId,
     packageType,
     membershipClassId,
     membershipStart,
@@ -411,6 +419,11 @@ const allocateFutureBookingsForMembership = async (
   const existingResult = await client.query(
     `SELECT COUNT(DISTINCT schedule.id)::int AS count
      FROM schedules schedule
+    JOIN schedule_members schedule_member
+      ON schedule_member.schedule_id = schedule.id
+      AND schedule_member.customer_id = $1
+      AND schedule_member.membership_id = $4
+      AND schedule_member.removed_at IS NULL
      WHERE schedule.gym_location_id = $2
        AND schedule.status = 'scheduled'
        AND schedule.deleted_at IS NULL
@@ -424,30 +437,21 @@ const allocateFutureBookingsForMembership = async (
            WHERE scheduled_package.id = schedule.package_id
              AND scheduled_package.usage_type = $3
          )
-       )
-       AND (
-         schedule.customer_id = $1
-         OR EXISTS (
-           SELECT 1
-           FROM schedule_members schedule_member
-           WHERE schedule_member.schedule_id = schedule.id
-             AND schedule_member.customer_id = $1
-             AND schedule_member.removed_at IS NULL
-         )
        )`,
-    [customerId, locationId, packageType],
+    [customerId, locationId, packageType, membershipId],
   );
   let allocated = 0;
   const existingCount = Number(existingResult.rows[0].count);
   for (const candidate of candidateResult.rows) {
     if (existingCount + allocated >= maximumAutomaticBookings) break;
     const insertResult = await client.query(
-      `INSERT INTO schedule_members (schedule_id, customer_id)
-       VALUES ($1, $2)
+      `INSERT INTO schedule_members (schedule_id, customer_id, membership_id)
+       VALUES ($1, $2, $3)
        ON CONFLICT (schedule_id, customer_id) WHERE removed_at IS NULL
-       DO NOTHING
+       DO UPDATE SET membership_id = EXCLUDED.membership_id
+       WHERE schedule_members.membership_id IS DISTINCT FROM EXCLUDED.membership_id
        RETURNING schedule_id`,
-      [candidate.id, customerId],
+      [candidate.id, customerId, membershipId],
     );
     if (!insertResult.rowCount) continue;
     await ReminderSchedulerService.reconcileScheduleReminders(
