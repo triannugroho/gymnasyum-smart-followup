@@ -73,6 +73,16 @@ const getPortalMembershipOptions = handle(
   'options',
 );
 
+const getPortalSchedulePreview = handle(
+  (req) => CustomerPortalService.getSchedulePreview(req.user, {
+    locationId: req.validated.location_id,
+    targetType: req.validated.target_type,
+    targetId: req.validated.target_id,
+  }),
+  'Customer schedule preview retrieved successfully.',
+  'schedules',
+);
+
 const createPortalMembershipRequest = handle(
   (req) => CustomerPortalService.createMembershipRequest(req.user, {
     locationId: req.validated.location_id,
@@ -171,6 +181,7 @@ export {
   updatePortalMembershipContactPermission,
   getPortalDashboard,
   getPortalMembershipOptions,
+  getPortalSchedulePreview,
   createPortalMembershipRequest,
   cancelPortalMembershipRequest,
   getMembershipRequests,

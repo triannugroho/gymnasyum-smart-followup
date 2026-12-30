@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Activity, CalendarDays, IdCard } from 'lucide-react';
 import {
+  bookCustomerPortalSchedule,
   cancelCustomerPortalMembershipRequest,
   cancelCustomerPortalSchedule,
   createCustomerPortalMembershipRequest,
@@ -9,6 +10,7 @@ import {
   getCustomerPortalMembershipOptions,
   getCustomerPortalMemberships,
   getCustomerPortalSchedules,
+  getCustomerPortalSchedulePreview,
 } from '../../services/api.js';
 import useI18n from '../../i18n/useI18n.js';
 import Modal from '../../components/Modal.jsx';
@@ -35,14 +37,20 @@ function CustomerDashboard() {
   const [locationError, setLocationError] = useState('');
   const [selectedLocationId, setSelectedLocationId] = useState('');
   const [membershipOptions, setMembershipOptions] = useState([]);
+  const [classOptions, setClassOptions] = useState([]);
   const [trainers, setTrainers] = useState([]);
   const [membershipOptionsLocationId, setMembershipOptionsLocationId] = useState('');
   const [optionsError, setOptionsError] = useState('');
   const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [pickerTab, setPickerTab] = useState('package');
   const [membershipRequestMode, setMembershipRequestMode] = useState('add');
   const [targetMembershipId, setTargetMembershipId] = useState('');
   const [selectedPackage, setSelectedPackage] = useState(null);
-  const [selectedTrainer, setSelectedTrainer] = useState(null);
+  const [selectedClass, setSelectedClass] = useState(null);
+  const [previewSchedules, setPreviewSchedules] = useState([]);
+  const [selectedScheduleId, setSelectedScheduleId] = useState('');
+  const [coachFilter, setCoachFilter] = useState('all');
+  const [isLoadingPreview, setIsLoadingPreview] = useState(false);
   const [isSubmittingRequest, setIsSubmittingRequest] = useState(false);
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [isCancellingRequest, setIsCancellingRequest] = useState(false);
@@ -146,6 +154,7 @@ function CustomerDashboard() {
       .then((data) => {
         if (active) {
           setMembershipOptions(data.options?.packages || []);
+          setClassOptions(data.options?.classes || []);
           setTrainers(data.options?.trainers || []);
           setMembershipOptionsLocationId(selectedLocationId);
         }
@@ -165,11 +174,43 @@ function CustomerDashboard() {
     && !optionsError,
   );
 
+  useEffect(() => {
+    const target = pickerTab === 'package' ? selectedPackage : selectedClass;
+    if (!isPickerOpen || !selectedLocationId || !target) {
+      return undefined;
+    }
+    let active = true;
+    getCustomerPortalSchedulePreview({
+      locationId: selectedLocationId,
+      targetType: pickerTab,
+      targetId: target.id,
+    })
+      .then((data) => {
+        if (active) {
+          setPreviewSchedules(data.schedules || []);
+          setIsLoadingPreview(false);
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setRequestError(error.message);
+          setIsLoadingPreview(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [isPickerOpen, pickerTab, selectedClass, selectedLocationId, selectedPackage]);
+
   const openMembershipPicker = (mode, membership = null) => {
     setMembershipRequestMode(mode);
     setTargetMembershipId(membership?.id || '');
     setSelectedPackage(null);
-    setSelectedTrainer(null);
+    setSelectedClass(null);
+    setPreviewSchedules([]);
+    setSelectedScheduleId('');
+    setCoachFilter('all');
+    setPickerTab('package');
     if (mode === 'replace' && membership?.locationId) {
       handleLocationSelection(membership.locationId);
     }
@@ -182,8 +223,12 @@ function CustomerDashboard() {
   const handleLocationSelection = (locationId) => {
     setSelectedLocationId(locationId);
     setSelectedPackage(null);
-    setSelectedTrainer(null);
+    setSelectedClass(null);
+    setPreviewSchedules([]);
+    setSelectedScheduleId('');
+    setCoachFilter('all');
     setMembershipOptions([]);
+    setClassOptions([]);
     setTrainers([]);
     setMembershipOptionsLocationId('');
     setOptionsError('');
@@ -192,7 +237,37 @@ function CustomerDashboard() {
   };
 
   const handleMembershipRequest = async () => {
-    if (!selectedPackage || !selectedTrainer || !selectedLocationId) return;
+    if (!selectedLocationId) return;
+    if (pickerTab === 'class') {
+      if (!selectedClass || !selectedScheduleId) return;
+      const schedule = previewSchedules.find((item) => item.id === selectedScheduleId);
+      const membership = schedule?.eligibleMemberships?.[0];
+      if (!membership) {
+        setRequestError(t('Tidak ada membership aktif yang sesuai untuk jadwal ini.'));
+        return;
+      }
+      setIsSubmittingRequest(true);
+      setRequestError('');
+      setRequestMessage('');
+      try {
+        await bookCustomerPortalSchedule(selectedScheduleId, membership.id);
+        setRequestMessage(t('Jadwal kelas berhasil diambil.'));
+        setIsPickerOpen(false);
+        await refreshPortalScheduleData();
+      } catch (error) {
+        setRequestError(error.message);
+      } finally {
+        setIsSubmittingRequest(false);
+      }
+      return;
+    }
+    if (!selectedPackage) return;
+    const trainer = previewSchedules.find((item) => item.trainerId)?.trainerId
+      || trainers[0]?.id;
+    if (!trainer) {
+      setRequestError(t('Coach aktif tidak tersedia di cabang ini.'));
+      return;
+    }
     setIsSubmittingRequest(true);
     setRequestError('');
     setRequestMessage('');
@@ -200,7 +275,7 @@ function CustomerDashboard() {
       const data = await createCustomerPortalMembershipRequest({
         location_id: selectedLocationId,
         package_id: selectedPackage.id,
-        trainer_id: selectedTrainer.id,
+        trainer_id: trainer,
         request_mode: membershipRequestMode,
         ...(membershipRequestMode === 'replace'
           ? { membership_id: targetMembershipId }
@@ -216,15 +291,15 @@ function CustomerDashboard() {
           usageType: selectedPackage.usageType,
           requestMode: membershipRequestMode,
           targetMembershipId,
-          trainerId: selectedTrainer.id,
-          trainerName: selectedTrainer.name,
-          trainerSpecialization: selectedTrainer.specialization,
+          trainerId: trainer,
+          trainerName: previewSchedules.find((item) => item.trainerId === trainer)?.trainerName
+            || trainers.find((item) => item.id === trainer)?.name,
         },
       }));
       setRequestMessage(t('Pengajuan terkirim dan menunggu tindak lanjut SPV.'));
       setIsPickerOpen(false);
       setSelectedPackage(null);
-      setSelectedTrainer(null);
+      setSelectedClass(null);
     } catch (error) {
       setRequestError(error.message);
     } finally {
@@ -372,7 +447,7 @@ function CustomerDashboard() {
                 onClick={() => openMembershipPicker('add')}
                 disabled={hasPendingRequest}
               >
-                {t('+ Tambah Paket Baru')}
+                {t('+ Tambah Paket atau Kelas')}
               </button>
             </div>
             {activeMemberships.length === 0 && !hasPendingRequest ? (
@@ -597,9 +672,9 @@ function CustomerDashboard() {
       )}
       <Modal
         open={isPickerOpen}
-        title=        {membershipRequestMode === 'add'
-          ? t('Tambah paket baru')
-          : t('Ganti / Perpanjang')}
+        title={t(membershipRequestMode === 'add'
+          ? 'Tambah Paket atau Kelas'
+          : 'Ganti / Perpanjang')}
         onClose={() => setIsPickerOpen(false)}
         closeDisabled={isSubmittingRequest}
         size="medium"
@@ -612,18 +687,21 @@ function CustomerDashboard() {
             disabled={
               isSubmittingRequest
               || hasPendingRequest
-              || !selectedPackage
-              || !selectedTrainer
+              || (pickerTab === 'package' ? !selectedPackage : (
+                !selectedClass || !selectedScheduleId
+              ))
             }
           >
-            {isSubmittingRequest ? t('Mengirim pengajuan...') : t('Konfirmasi pengajuan')}
+            {isSubmittingRequest
+              ? t('Mengirim pengajuan...')
+              : t('Setuju & Ambil Jadwal')}
           </button>
         )}
       >
         <div className="customer-dashboard__membership-picker">
           <div className="customer-dashboard__section-heading">
             <h3>{t('Pilih cabang dan paket')}</h3>
-            <p>{t('Pilih cabang aktif untuk melihat paket dan trainer yang tersedia.')}</p>
+            <p>{t('Pilih cabang aktif untuk melihat paket atau kelas yang tersedia.')}</p>
           </div>
           {locationsLoading && <p role="status">{t('Memuat cabang aktif...')}</p>}
           {locationError && (
@@ -652,13 +730,45 @@ function CustomerDashboard() {
               ) : (
                 <p className="customer-dashboard__empty-state">{t('Belum ada cabang aktif.')}</p>
               )}
-              {optionsLoading && <p role="status">{t('Memuat paket membership dan trainer...')}</p>}
+              {optionsLoading && <p role="status">{t('Memuat paket dan kelas...')}</p>}
               {optionsError && (
                 <p className="customer-dashboard__notice customer-dashboard__notice--error" role="alert">
                   {t(optionsError)}
                 </p>
               )}
               {!optionsLoading && !optionsError && selectedLocationId && (
+                <div className="customer-dashboard__picker-tabs" role="tablist">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={pickerTab === 'package'}
+                    className={pickerTab === 'package' ? 'is-selected' : ''}
+                    onClick={() => {
+                      setPickerTab('package');
+                      setSelectedClass(null);
+                      setSelectedScheduleId('');
+                      setRequestError('');
+                    }}
+                  >
+                    {t('Paket')}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={pickerTab === 'class'}
+                    className={pickerTab === 'class' ? 'is-selected' : ''}
+                    onClick={() => {
+                      setPickerTab('class');
+                      setSelectedPackage(null);
+                      setSelectedScheduleId('');
+                      setRequestError('');
+                    }}
+                  >
+                    {t('Kelas')}
+                  </button>
+                </div>
+              )}
+              {!optionsLoading && !optionsError && selectedLocationId && pickerTab === 'package' && (
                 membershipOptions.length ? (
                   <div className="customer-dashboard__package-options">
                     {membershipOptions.map((packageOption) => {
@@ -679,7 +789,9 @@ function CustomerDashboard() {
                           disabled={duplicateActivePackage}
                           onClick={() => {
                             setSelectedPackage(packageOption);
-                            setSelectedTrainer(null);
+                            setSelectedClass(null);
+                            setSelectedScheduleId('');
+                            setIsLoadingPreview(true);
                             setRequestError('');
                           }}
                         >
@@ -704,52 +816,93 @@ function CustomerDashboard() {
                   <p className="customer-dashboard__empty-state">{t('Belum ada paket aktif untuk cabang ini.')}</p>
                 )
               )}
-              {selectedPackage && !optionsLoading && !optionsError && (
-                <section className="customer-dashboard__trainer-selection" aria-labelledby="customer-trainers-title">
-                  <div>
-                    <h3 id="customer-trainers-title">{t('Pilih trainer')}</h3>
-                    <p>{t('Trainer aktif di cabang dan paket pilihan Anda.')}</p>
+              {!optionsLoading && !optionsError && selectedLocationId && pickerTab === 'class' && (
+                classOptions.length ? (
+                  <div className="customer-dashboard__package-options">
+                    {classOptions.map((classOption) => (
+                      <button
+                        className={`customer-dashboard__package-card ${
+                          selectedClass?.id === classOption.id ? 'is-selected' : ''
+                        }`}
+                        key={classOption.id}
+                        type="button"
+                        aria-pressed={selectedClass?.id === classOption.id}
+                        onClick={() => {
+                          setSelectedClass(classOption);
+                          setSelectedPackage(null);
+                          setSelectedScheduleId('');
+                          setIsLoadingPreview(true);
+                          setRequestError('');
+                        }}
+                      >
+                        <span>
+                          <strong>{classOption.name}</strong>
+                          <small>{t('Kelas')}</small>
+                        </span>
+                        <span>{t(selectedClass?.id === classOption.id ? 'Dipilih' : 'Pilih kelas')}</span>
+                      </button>
+                    ))}
                   </div>
-                  {trainers.length ? (
-                    <div className="customer-dashboard__trainer-options">
-                      {trainers.map((trainer) => (
-                        <button
-                          className={`customer-dashboard__trainer-card ${
-                            selectedTrainer?.id === trainer.id ? 'is-selected' : ''
-                          }`}
-                          key={trainer.id}
-                          type="button"
-                          aria-pressed={selectedTrainer?.id === trainer.id}
-                          onClick={() => {
-                            setSelectedTrainer(trainer);
-                            setRequestError('');
-                          }}
-                        >
-                          <strong>{trainer.name}</strong>
-                          <span>{trainer.specialization || t('Spesialisasi belum dicantumkan')}</span>
-                        </button>
-                      ))}
+                ) : (
+                  <p className="customer-dashboard__empty-state">{t('Belum ada kelas aktif untuk cabang ini.')}</p>
+                )
+              )}
+              {(selectedPackage || selectedClass) && (
+                <section className="customer-dashboard__schedule-preview">
+                  <div className="customer-dashboard__schedule-preview-heading">
+                    <div>
+                      <h3>{t('Pratinjau Jadwal Mendatang')}</h3>
+                      <p>{t('Schedule Kelas yang Akan Datang')}</p>
                     </div>
-                  ) : (
-                    <p className="customer-dashboard__empty-state">{t('Belum ada trainer aktif untuk cabang ini.')}</p>
+                    <label>
+                      <span>{t('Filter Coach / Trainer')}</span>
+                      <select
+                        value={coachFilter}
+                        onChange={(event) => setCoachFilter(event.target.value)}
+                      >
+                        <option value="all">{t('Semua Coach')}</option>
+                        {trainers.map((trainer) => (
+                          <option key={trainer.id} value={trainer.id}>{trainer.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  {isLoadingPreview && <p role="status">{t('Memuat jadwal mendatang...')}</p>}
+                  {!isLoadingPreview && (
+                    <div className="customer-dashboard__schedule-preview-list">
+                      {previewSchedules
+                        .filter((schedule) => (
+                          coachFilter === 'all' || schedule.trainerId === coachFilter
+                        ))
+                        .slice(0, pickerTab === 'package' ? selectedPackage?.sessionQuota || 12 : 50)
+                        .map((schedule) => (
+                          <button
+                            type="button"
+                            key={schedule.id}
+                            className={`customer-dashboard__schedule-preview-card ${
+                              selectedScheduleId === schedule.id ? 'is-selected' : ''
+                            }`}
+                            aria-pressed={selectedScheduleId === schedule.id}
+                            onClick={() => pickerTab === 'class' && setSelectedScheduleId(schedule.id)}
+                            disabled={pickerTab === 'package'}
+                          >
+                            <strong>{schedule.className || schedule.title}</strong>
+                            <span>{formatDateTime(schedule.startsAt)} - {formatDateTime(schedule.endsAt)}</span>
+                            <span>{schedule.location}</span>
+                            <span>{t('Sisa kuota slot')}: {formatNumber(schedule.availableSlots)}</span>
+                            <span>{t('Coach')}: {schedule.trainerName || t('Belum ditentukan')}</span>
+                          </button>
+                        ))}
+                      {!previewSchedules.filter((schedule) => (
+                        coachFilter === 'all' || schedule.trainerId === coachFilter
+                      )).length && (
+                        <p className="customer-dashboard__empty-state">
+                          {t('Belum ada jadwal mendatang yang tersedia.')}
+                        </p>
+                      )}
+                    </div>
                   )}
                 </section>
-              )}
-              {selectedPackage && selectedTrainer && (
-                <div className="customer-dashboard__confirmation">
-                  <p>{membershipRequestMode === 'add'
-                    ? t('Anda akan mengajukan paket tambahan berikut ke SPV cabang.')
-                    : t('Anda akan mengajukan penggantian membership berikut ke SPV cabang.')}</p>
-                  <strong>{selectedPackage.name}</strong>
-                  <span>{locations.find((location) => location.id === selectedLocationId)?.name}</span>
-                  <span>
-                    {selectedTrainer.name}
-                    {selectedTrainer.specialization
-                      ? ` · ${selectedTrainer.specialization}`
-                      : ''}
-                  </span>
-                  <small>{t('Pengajuan ini bukan pembayaran dan belum mengaktifkan membership.')}</small>
-                </div>
               )}
               {requestError && (
                 <p className="customer-dashboard__notice customer-dashboard__notice--error" role="alert">

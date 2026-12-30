@@ -18,6 +18,7 @@ import {
   updatePortalMembershipContactPermission,
   getPortalDashboard,
   getPortalMembershipOptions,
+  getPortalSchedulePreview,
   createPortalMembershipRequest,
   cancelPortalMembershipRequest,
   getMembershipRequests,
@@ -37,6 +38,7 @@ import {
   customerIdSchema,
   listCustomerSchema,
   membershipOptionsQuerySchema,
+  schedulePreviewQuerySchema,
   createMembershipRequestSchema,
   membershipIdSchema,
   scheduleIdSchema,
@@ -130,6 +132,13 @@ router.get(
   authorization('customer'),
   validate(membershipOptionsQuerySchema, 'query'),
   getPortalMembershipOptions,
+);
+router.get(
+  '/me/schedules/preview',
+  authentication,
+  authorization('customer'),
+  validate(schedulePreviewQuerySchema, 'query'),
+  getPortalSchedulePreview,
 );
 router.post(
   '/me/membership-requests',

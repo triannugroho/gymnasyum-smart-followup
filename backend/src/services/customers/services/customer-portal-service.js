@@ -436,11 +436,47 @@ const createCustomerPortalService = ({
       requireRole(user, 'customer');
       await requireLinkedCustomer(user.id);
       const customerRepository = await getRepository();
-      const options = await customerRepository.findMembershipOptionsByLocationId(locationId);
+      const options = await customerRepository.findMembershipOptionsByLocationId(
+        locationId,
+        user.id,
+      );
       if (!options) {
         throw new CustomerPortalError('Cabang aktif tidak ditemukan.', 404);
       }
       return options;
+    },
+
+    async getSchedulePreview(user, {
+      locationId,
+      targetType,
+      targetId,
+    }) {
+      requireRole(user, 'customer');
+      await requireLinkedCustomer(user.id);
+      const customerRepository = await getRepository();
+      const schedules = await customerRepository.findPortalSchedulePreviewByUserId({
+        userId: user.id,
+        locationId,
+        targetType,
+        targetId,
+      });
+      return schedules.map((schedule) => ({
+        id: schedule.id,
+        title: schedule.title,
+        type: schedule.type,
+        startsAt: schedule.startsAt,
+        endsAt: schedule.endsAt,
+        capacity: schedule.capacity,
+        availableSlots: schedule.availableSlots,
+        trainerId: schedule.trainerId,
+        trainerName: schedule.trainerName,
+        location: schedule.location,
+        classId: schedule.classId,
+        className: schedule.className,
+        packageId: schedule.packageId,
+        packageType: schedule.packageType,
+        eligibleMemberships: schedule.eligibleMemberships,
+      }));
     },
 
     async createMembershipRequest(user, {

@@ -278,7 +278,7 @@ const findPortalCustomerByUserId = async (userId) => {
   return result.rows[0] || null;
 };
 
-const findMembershipOptionsByLocationId = async (locationId) => {
+const findMembershipOptionsByLocationId = async (locationId, userId) => {
   const locationResult = await pool.query(
     `SELECT id AS "locationId", name AS "locationName"
      FROM gym_locations
@@ -287,7 +287,7 @@ const findMembershipOptionsByLocationId = async (locationId) => {
   );
   if (!locationResult.rowCount) return null;
 
-  const [packageResult, trainerResult] = await Promise.all([
+  const [packageResult, classResult, trainerResult] = await Promise.all([
     pool.query(
       `SELECT package.id AS "packageId",
          package.name AS "packageName",
@@ -300,6 +300,17 @@ const findMembershipOptionsByLocationId = async (locationId) => {
        WHERE mapping.gym_location_id = $1
         AND mapping.is_available = TRUE
        ORDER BY package.name`,
+      [locationId],
+    ),
+    pool.query(
+      `SELECT class.id, class.name
+       FROM gym_location_classes mapping
+       JOIN schedule_classes class
+         ON class.id = mapping.class_id
+         AND class.archived_at IS NULL
+       WHERE mapping.gym_location_id = $1
+         AND mapping.is_available = TRUE
+       ORDER BY class.name, class.id`,
       [locationId],
     ),
     pool.query(
@@ -316,6 +327,14 @@ const findMembershipOptionsByLocationId = async (locationId) => {
       [locationId],
     ),
   ]);
+  const customerResult = await pool.query(
+    `SELECT customer.gender
+     FROM customers customer
+     JOIN users account ON account.id = customer.user_id
+     WHERE account.id = $1 AND customer.status = 'active'`,
+    [userId],
+  );
+  const gender = customerResult.rows[0]?.gender;
   return {
     ...locationResult.rows[0],
     packages: packageResult.rows.map((row) => ({
@@ -324,6 +343,10 @@ const findMembershipOptionsByLocationId = async (locationId) => {
       usageType: row.usageType,
       sessionQuota: row.sessionQuota,
     })),
+    classes: classResult.rows.filter((classItem) => (
+      String(gender || '').toLowerCase() === 'female'
+      || !/\bwom[ae]n[-\s]+only\b/i.test(classItem.name)
+    )),
     trainers: trainerResult.rows.map((row) => ({
       id: row.id,
       name: row.name,
@@ -1213,6 +1236,123 @@ const findAvailablePortalSchedulesByUserId = async (userId) => {
   return [...groupedSchedules.values()].slice(0, 50);
 };
 
+const findPortalSchedulePreviewByUserId = async ({
+  userId,
+  locationId,
+  targetType,
+  targetId,
+}) => {
+  const [scheduleResult, customerResult, membershipResult] = await Promise.all([
+    pool.query(
+      `SELECT schedule.id,
+         schedule.title,
+         schedule.type,
+         schedule.starts_at AS "startsAt",
+         schedule.ends_at AS "endsAt",
+         schedule.capacity,
+         COALESCE(trainer.name, schedule.trainer_name) AS "trainerName",
+         trainer.id AS "trainerId",
+         COALESCE(schedule_location.name, schedule.location, location.name)
+           AS location,
+         schedule.class_id AS "classId",
+         schedule.package_id AS "packageId",
+         schedule_package.usage_type AS "packageType",
+         schedule_class.name AS "className",
+         schedule.capacity - (
+           SELECT COUNT(DISTINCT participant.customer_id)::int
+           FROM (
+             SELECT member.customer_id
+             FROM schedule_members member
+             WHERE member.schedule_id = schedule.id
+               AND member.removed_at IS NULL
+             UNION
+             SELECT direct.customer_id
+             FROM schedules direct
+             WHERE direct.id = schedule.id
+               AND direct.customer_id IS NOT NULL
+           ) participant
+         ) AS "availableSlots"
+       FROM schedules schedule
+       JOIN users creator
+         ON creator.id = schedule.created_by
+         AND creator.role = 'spv'
+         AND creator.gym_location_id = schedule.gym_location_id
+         AND creator.is_active = TRUE
+       JOIN schedule_trainers trainer
+         ON trainer.id = schedule.trainer_id
+         AND trainer.gym_location_id = schedule.gym_location_id
+         AND trainer.is_active = TRUE
+         AND trainer.archived_at IS NULL
+       JOIN gym_locations location
+         ON location.id = schedule.gym_location_id
+         AND location.status = 'active'
+       LEFT JOIN schedule_locations schedule_location
+         ON schedule_location.id = schedule.location_id
+       LEFT JOIN schedule_packages schedule_package
+         ON schedule_package.id = schedule.package_id
+       LEFT JOIN schedule_classes schedule_class
+         ON schedule_class.id = schedule.class_id
+       WHERE schedule.gym_location_id = $1
+         AND schedule.status = 'scheduled'
+         AND schedule.deleted_at IS NULL
+         AND schedule.starts_at > NOW()
+         AND (
+           $2 = 'class'
+           AND schedule.class_id = $3
+           OR $2 = 'package'
+           AND schedule.package_id = $3
+         )
+       ORDER BY schedule.starts_at, schedule.id
+       LIMIT 100`,
+      [locationId, targetType, targetId],
+    ),
+    pool.query(
+      `SELECT customer.id, customer.gender
+       FROM customers customer
+       JOIN users account ON account.id = customer.user_id
+       WHERE account.id = $1 AND customer.status = 'active'`,
+      [userId],
+    ),
+    findPortalMembershipsByUserId(userId),
+  ]);
+
+  if (!customerResult.rowCount) return [];
+  const customer = customerResult.rows[0];
+  const isWomenOnly = (name) => /\bwom[ae]n[-\s]+only\b/i.test(name || '');
+  const eligibleMemberships = membershipResult.filter((membership) => (
+    membership.isCurrent
+    && membership.locationId === locationId
+    && (membership.remainingSessions === null || membership.remainingSessions > 0)
+  ));
+  const schedules = scheduleResult.rows
+    .filter((schedule) => (
+      schedule.availableSlots > 0
+      && !(
+        schedule.type === 'group_class'
+        && String(customer.gender || '').toLowerCase() !== 'female'
+        && isWomenOnly(schedule.className)
+      )
+    ))
+    .map((schedule) => ({
+      ...schedule,
+      eligibleMemberships: eligibleMemberships
+        .filter((membership) => (
+          schedule.type === membership.usageType
+          && (
+            schedule.type !== 'group_class'
+            || membership.className == null
+            || membership.className === schedule.className
+          )
+        ))
+        .map((membership) => ({
+          id: membership.id,
+          packageName: membership.packageName,
+          remainingSessions: membership.remainingSessions,
+        })),
+    }));
+  return schedules;
+};
+
 const bookPortalSchedule = async (userId, scheduleId, membershipId) => {
   const client = await pool.connect();
   try {
@@ -1660,6 +1800,7 @@ const CustomerPortalRepositories = {
   findPortalDashboardByUserId,
   findPortalSchedulesByUserId,
   findAvailablePortalSchedulesByUserId,
+  findPortalSchedulePreviewByUserId,
   bookPortalSchedule,
   cancelPortalSchedule,
   findPortalAttendancesByUserId,

@@ -242,6 +242,112 @@
   font: inherit;
 }
 
+.customer-dashboard__picker-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 4px;
+  border: 1px solid var(--border-color);
+  border-radius: 11px;
+  background: var(--bg-elevated);
+}
+
+.customer-dashboard__picker-tabs button {
+  flex: 1;
+  min-height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.customer-dashboard__picker-tabs button.is-selected {
+  background: var(--accent-color);
+  color: var(--text-on-accent);
+}
+
+.customer-dashboard__schedule-preview {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+}
+
+.customer-dashboard__schedule-preview-heading,
+.customer-dashboard__schedule-preview-heading > div {
+  display: grid;
+  gap: 4px;
+}
+
+.customer-dashboard__schedule-preview-heading {
+  grid-template-columns: minmax(0, 1fr) minmax(170px, 220px);
+  align-items: end;
+  gap: 10px;
+}
+
+.customer-dashboard__schedule-preview-heading h3,
+.customer-dashboard__schedule-preview-heading p {
+  margin: 0;
+}
+
+.customer-dashboard__schedule-preview-heading p,
+.customer-dashboard__schedule-preview-heading label,
+.customer-dashboard__schedule-preview-card span {
+  color: var(--text-secondary);
+  font-size: var(--gym-font-caption);
+}
+
+.customer-dashboard__schedule-preview-heading label {
+  display: grid;
+  gap: 4px;
+}
+
+.customer-dashboard__schedule-preview-heading select {
+  min-height: 34px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.customer-dashboard__schedule-preview-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 8px;
+}
+
+.customer-dashboard__schedule-preview-card {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  padding: 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+}
+
+.customer-dashboard__schedule-preview-card.is-selected {
+  border-color: var(--accent-color);
+  background: color-mix(in srgb, var(--accent-color) 14%, var(--bg-card));
+}
+
+.customer-dashboard__schedule-preview-card:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.customer-dashboard__schedule-preview-card strong {
+  overflow-wrap: anywhere;
+}
+
 .customer-dashboard__detail-card,
 .customer-dashboard__empty-state,
 .customer-dashboard__notice {
@@ -707,6 +813,10 @@
 
   .customer-dashboard__membership-heading {
     align-items: flex-start;
+  }
+
+  .customer-dashboard__schedule-preview-heading {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .customer-dashboard__metrics article {

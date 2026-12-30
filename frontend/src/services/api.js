@@ -244,6 +244,19 @@ export const getCustomerPortalMembershipOptions = (locationId) => {
   return apiRequest(`/customers/me/membership-options?${query}`);
 };
 
+export const getCustomerPortalSchedulePreview = ({
+  locationId,
+  targetType,
+  targetId,
+}) => {
+  const query = new URLSearchParams({
+    location_id: locationId,
+    target_type: targetType,
+    target_id: targetId,
+  }).toString();
+  return apiRequest(`/customers/me/schedules/preview?${query}`);
+};
+
 export const createCustomerPortalMembershipRequest = (selection) =>
   apiRequest('/customers/me/membership-requests', {
     method: 'POST',
