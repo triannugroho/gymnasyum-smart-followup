@@ -11,6 +11,7 @@ const activeMembershipConditions = `
     membership.membership_start IS NULL
     OR membership.membership_start
       <= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+    OR membership.membership_class_id IS NOT NULL
   )
   AND membership.membership_end
     >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
@@ -85,7 +86,7 @@ const customerUpcomingScheduleCtes = `
       membership.membership_end,
       membership.created_at,
       membership.session_usage_started_at,
-      membership_package.usage_type,
+      COALESCE(membership_package.usage_type, 'group_class') AS usage_type,
       COALESCE(
         membership.session_quota,
         membership_package.session_quota
@@ -103,7 +104,7 @@ const customerUpcomingScheduleCtes = `
     FROM customer_memberships membership
     JOIN linked_customer customer
       ON customer.id = membership.customer_id
-    JOIN schedule_packages membership_package
+    LEFT JOIN schedule_packages membership_package
       ON membership_package.id = membership.membership_package_id
     WHERE ${activeMembershipConditions}
   ),
@@ -607,31 +608,24 @@ const processMembershipRequest = async (
 
     const optionResult = await client.query(
       request.targetClassId
-        ? `SELECT schedule.class_id,
+        ? `SELECT schedule.class_id AS "classId",
              schedule.id AS "scheduleId",
              schedule.trainer_id AS "trainerId",
-             package.id AS "packageId",
-             package.usage_type,
-             package.session_quota
+             schedule.starts_at AS "startsAt",
+             schedule.ends_at AS "endsAt",
+             schedule_class.name AS "className",
+             'group_class' AS usage_type,
+             1 AS session_quota
            FROM schedules schedule
-           JOIN gym_location_packages mapping
-             ON mapping.gym_location_id = schedule.gym_location_id
-             AND mapping.is_available = TRUE
-           JOIN schedule_packages package
-             ON package.id = mapping.package_id
-             AND package.archived_at IS NULL
-             AND package.usage_type = 'group_class'
+           JOIN schedule_classes schedule_class
+             ON schedule_class.id = schedule.class_id
            WHERE schedule.gym_location_id = $1::uuid
              AND schedule.id = $2::uuid
              AND schedule.class_id = $3::uuid
              AND schedule.trainer_id = $4::uuid
              AND schedule.status = 'scheduled'
              AND schedule.deleted_at IS NULL
-           ORDER BY
-             CASE WHEN package.session_quota = 1 THEN 0 ELSE 1 END,
-             package.name,
-             package.id
-           LIMIT 1`
+             AND schedule.starts_at > NOW()`
         : `SELECT package.session_quota, package.usage_type
        FROM gym_locations location
        JOIN gym_location_packages package_mapping
@@ -668,6 +662,31 @@ const processMembershipRequest = async (
       return { invalidOption: true };
     }
 
+    if (request.targetClassId) {
+      const scheduleConflict = await client.query(
+        `SELECT 1
+         FROM schedule_members schedule_member
+         JOIN schedules existing_schedule
+           ON existing_schedule.id = schedule_member.schedule_id
+         WHERE schedule_member.customer_id = $1::uuid
+           AND schedule_member.removed_at IS NULL
+           AND existing_schedule.status = 'scheduled'
+           AND existing_schedule.deleted_at IS NULL
+           AND existing_schedule.id <> $2::uuid
+           AND existing_schedule.starts_at =
+             (SELECT starts_at
+              FROM schedules
+              WHERE id = $2::uuid
+                AND deleted_at IS NULL)
+         LIMIT 1`,
+        [request.customerId, request.targetScheduleId],
+      );
+      if (scheduleConflict.rowCount) {
+        await client.query('ROLLBACK');
+        return { timeConflict: true };
+      }
+    }
+
     let replacedMembership;
     if (request.requestMode === 'replace') {
       const membershipResult = await client.query(
@@ -680,7 +699,7 @@ const processMembershipRequest = async (
            membership.session_usage_started_at AS "sessionUsageStartedAt",
            package.usage_type AS "packageType"
          FROM customer_memberships membership
-         JOIN schedule_packages package
+         LEFT JOIN schedule_packages package
            ON package.id = membership.membership_package_id
          WHERE membership.customer_id = $1::uuid
            AND membership.status = 'active'
@@ -711,59 +730,120 @@ const processMembershipRequest = async (
       });
     }
 
-    const membershipResult = await client.query(
-      replacedMembership
-        ? `UPDATE customer_memberships
-           SET gym_location_id = $2::uuid,
-             membership_package_id = $3::uuid,
-             membership_class_id = $7::uuid,
-             trainer_id = $4::uuid,
-             membership_start = approval_date.start_date,
-             membership_end = (approval_date.start_date + INTERVAL '1 year')::date,
-             session_quota = $5::integer,
-             created_by = $6::uuid,
-             status = 'active',
-             updated_at = NOW(),
-             session_usage_started_at = approval_date.started_at,
-             package_name_snapshot = NULL
-           FROM (
-             SELECT clock_timestamp() AS started_at,
-               (clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date AS start_date
-           ) approval_date
-           WHERE id = $8::uuid
-             AND customer_id = $1::uuid
-           RETURNING id,
-             membership_start::text AS "membershipStart",
-             membership_end::text AS "membershipEnd",
-             session_usage_started_at AS "sessionUsageStartedAt"`
-        : `WITH approval_date AS (
-         SELECT activation.started_at,
-           (activation.started_at AT TIME ZONE 'Asia/Jakarta')::date
-             AS start_date
-         FROM (SELECT clock_timestamp() AS started_at) activation
-       )
-       INSERT INTO customer_memberships (
-         customer_id, gym_location_id, membership_package_id,
-         membership_class_id, trainer_id, membership_start,
-         membership_end, session_quota, contact_permission, status,
-         created_by, session_usage_started_at
-       )
-       SELECT $1::uuid, $2::uuid, $3::uuid, $7::uuid, $4::uuid,
-         approval_date.start_date,
-         (approval_date.start_date + INTERVAL '1 year')::date,
-         $5::integer, FALSE, 'active', $6::uuid, approval_date.started_at
-       FROM approval_date
-       RETURNING id,
-         membership_start::text AS "membershipStart",
-         membership_end::text AS "membershipEnd",
-         session_usage_started_at AS "sessionUsageStartedAt"`,
-      replacedMembership
+    const isClassRequest = Boolean(request.targetClassId);
+    const selectedSchedule = optionResult.rows[0];
+    const membershipResult = isClassRequest
+      ? await client.query(
+        replacedMembership
+          ? `UPDATE customer_memberships
+             SET gym_location_id = $2::uuid,
+               membership_package_id = NULL,
+               membership_class_id = $3::uuid,
+               trainer_id = $4::uuid,
+               membership_start = (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date,
+               membership_end = (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date,
+               session_quota = 1,
+               created_by = $5::uuid,
+               status = 'active',
+               updated_at = NOW(),
+               session_usage_started_at = schedule.starts_at,
+               package_name_snapshot = NULL
+             FROM schedules schedule
+             WHERE schedule.id = $6::uuid
+               AND customer_memberships.id = $7::uuid
+               AND customer_memberships.customer_id = $1::uuid
+             RETURNING customer_memberships.id,
+               customer_memberships.membership_start::text AS "membershipStart",
+               customer_memberships.membership_end::text AS "membershipEnd",
+               customer_memberships.session_usage_started_at AS "sessionUsageStartedAt"`
+          : `INSERT INTO customer_memberships (
+               customer_id, gym_location_id, membership_package_id,
+               membership_class_id, trainer_id, membership_start,
+               membership_end, session_quota, contact_permission, status,
+               created_by, session_usage_started_at
+             )
+             SELECT $1::uuid, $2::uuid, NULL, $3::uuid, $4::uuid,
+               (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date,
+               (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date,
+               1, FALSE, 'active', $5::uuid, schedule.starts_at
+             FROM schedules schedule
+             WHERE schedule.id = $6::uuid
+             RETURNING id,
+               membership_start::text AS "membershipStart",
+               membership_end::text AS "membershipEnd",
+               session_usage_started_at AS "sessionUsageStartedAt"`,
+        replacedMembership
           ? [
             request.customerId,
             request.locationId,
-            optionResult.rows[0].packageId || request.packageId,
+            request.targetClassId,
             request.trainerId,
-            optionResult.rows[0].session_quota,
+            supervisorId,
+            request.targetScheduleId,
+            replacedMembership.id,
+          ]
+          : [
+            request.customerId,
+            request.locationId,
+            request.targetClassId,
+            request.trainerId,
+            supervisorId,
+            request.targetScheduleId,
+          ],
+      )
+      : await client.query(
+        replacedMembership
+          ? `UPDATE customer_memberships
+             SET gym_location_id = $2::uuid,
+               membership_package_id = $3::uuid,
+               membership_class_id = NULL,
+               trainer_id = $4::uuid,
+               membership_start = approval_date.start_date,
+               membership_end = (approval_date.start_date + INTERVAL '1 year')::date,
+               session_quota = $5::integer,
+               created_by = $6::uuid,
+               status = 'active',
+               updated_at = NOW(),
+               session_usage_started_at = approval_date.started_at,
+               package_name_snapshot = NULL
+             FROM (
+               SELECT clock_timestamp() AS started_at,
+                 (clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date AS start_date
+             ) approval_date
+             WHERE id = $8::uuid
+               AND customer_id = $1::uuid
+             RETURNING id,
+               membership_start::text AS "membershipStart",
+               membership_end::text AS "membershipEnd",
+               session_usage_started_at AS "sessionUsageStartedAt"`
+          : `WITH approval_date AS (
+             SELECT activation.started_at,
+               (activation.started_at AT TIME ZONE 'Asia/Jakarta')::date
+                 AS start_date
+             FROM (SELECT clock_timestamp() AS started_at) activation
+           )
+           INSERT INTO customer_memberships (
+             customer_id, gym_location_id, membership_package_id,
+             membership_class_id, trainer_id, membership_start,
+             membership_end, session_quota, contact_permission, status,
+             created_by, session_usage_started_at
+           )
+           SELECT $1::uuid, $2::uuid, $3::uuid, NULL, $4::uuid,
+             approval_date.start_date,
+             (approval_date.start_date + INTERVAL '1 year')::date,
+             $5::integer, FALSE, 'active', $6::uuid, approval_date.started_at
+           FROM approval_date
+           RETURNING id,
+             membership_start::text AS "membershipStart",
+             membership_end::text AS "membershipEnd",
+             session_usage_started_at AS "sessionUsageStartedAt"`,
+        replacedMembership
+          ? [
+            request.customerId,
+            request.locationId,
+            selectedSchedule.packageId || request.packageId,
+            request.trainerId,
+            selectedSchedule.session_quota,
             supervisorId,
             request.targetClassId,
             replacedMembership.id,
@@ -771,31 +851,47 @@ const processMembershipRequest = async (
           : [
             request.customerId,
             request.locationId,
-            optionResult.rows[0].packageId || request.packageId,
+            selectedSchedule.packageId || request.packageId,
             request.trainerId,
-            optionResult.rows[0].session_quota,
+            selectedSchedule.session_quota,
             supervisorId,
             request.targetClassId,
           ],
-    );
+      );
 
     const membership = membershipResult.rows[0];
+    if (isClassRequest) {
+      await client.query(
+        `INSERT INTO schedule_members (
+           schedule_id, customer_id, membership_id
+         )
+         VALUES ($1::uuid, $2::uuid, $3::uuid)
+         ON CONFLICT (schedule_id, customer_id)
+         WHERE removed_at IS NULL
+         DO UPDATE SET
+           membership_id = EXCLUDED.membership_id,
+           removed_at = NULL`,
+        [request.targetScheduleId, request.customerId, membership.id],
+      );
+    }
     const remainingSessions = await getRemainingSessionsForMembership(
       client,
       membership.id,
     );
-    await allocateFutureBookingsForMembership(client, {
-      customerId: request.customerId,
-      locationId: request.locationId,
-      membershipId: membership.id,
-      packageType: optionResult.rows[0].usage_type,
-      membershipClassId: request.targetClassId,
-      membershipStart: membership.membershipStart,
-      membershipEnd: membership.membershipEnd,
-      sessionUsageStartedAt: membership.sessionUsageStartedAt,
-      gender: request.gender,
-      remainingSessions,
-    });
+    if (!isClassRequest) {
+      await allocateFutureBookingsForMembership(client, {
+        customerId: request.customerId,
+        locationId: request.locationId,
+        membershipId: membership.id,
+        packageType: optionResult.rows[0].usage_type,
+        membershipClassId: request.targetClassId,
+        membershipStart: membership.membershipStart,
+        membershipEnd: membership.membershipEnd,
+        sessionUsageStartedAt: membership.sessionUsageStartedAt,
+        gender: request.gender,
+        remainingSessions,
+      });
+    }
 
     const approved = await client.query(
       `UPDATE customer_membership_requests
@@ -850,7 +946,7 @@ const findPortalMembershipsByUserId = async (userId) => {
          membership_package.name,
          membership.package_name_snapshot
        ) AS "packageName",
-       membership_package.usage_type AS "usageType",
+       COALESCE(membership_package.usage_type, 'group_class') AS "usageType",
        membership_class.name AS "className",
        location.name AS "locationName",
        membership.membership_start::text AS "membershipStart",

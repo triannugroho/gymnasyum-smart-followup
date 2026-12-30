@@ -314,6 +314,12 @@ const createCustomerPortalService = ({
         409,
       );
     }
+    if (result.timeConflict) {
+      throw new CustomerPortalError(
+        'Jadwal bertabrakan dengan jadwal lain yang sudah Anda ambil.',
+        409,
+      );
+    }
     return result.request;
   };
 

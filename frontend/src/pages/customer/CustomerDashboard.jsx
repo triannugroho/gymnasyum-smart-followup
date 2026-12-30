@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Activity, CalendarDays, IdCard } from 'lucide-react';
 import {
-  bookCustomerPortalSchedule,
   cancelCustomerPortalMembershipRequest,
   cancelCustomerPortalSchedule,
   createCustomerPortalMembershipRequest,
@@ -268,62 +267,47 @@ function CustomerDashboard() {
     if (pickerTab === 'class') {
       if (!selectedClass || !selectedScheduleId) return;
       const schedule = previewSchedules.find((item) => item.id === selectedScheduleId);
-      if (membershipRequestMode === 'replace') {
-        setIsSubmittingRequest(true);
-        setRequestError('');
-        setRequestMessage('');
-        try {
-          const data = await createCustomerPortalMembershipRequest({
-            location_id: selectedLocationId,
-            trainer_id: schedule?.trainerId || trainers[0]?.id,
-            request_mode: 'replace',
-            membership_id: targetMembershipId,
-            target_class_id: selectedClass.id,
-            target_schedule_id: selectedScheduleId,
-          });
-          const location = locations.find((item) => item.id === selectedLocationId);
-          const createdRequest = {
-            ...data.request,
-            locationName: location?.name || '',
-            packageName: selectedClass.name,
-            usageType: 'group_class',
-            requestMode: 'replace',
-            targetMembershipId,
-            targetClassId: selectedClass.id,
-            targetScheduleId: selectedScheduleId,
-            trainerId: schedule?.trainerId,
-            trainerName: schedule?.trainerName,
-          };
-          setDashboard((current) => ({
-            ...current,
-            membershipRequest: createdRequest,
-            membershipRequests: [
-              createdRequest,
-              ...(current?.membershipRequests || []).filter(
-                (request) => request.id !== createdRequest.id,
-              ),
-            ],
-          }));
-          setRequestMessage(t('Pengajuan terkirim dan menunggu tindak lanjut SPV.'));
-          setIsPickerOpen(false);
-        } catch (error) {
-          setRequestError(error.message);
-        } finally {
-          setIsSubmittingRequest(false);
-        }
-        return;
-      }
-      const membership = schedule?.eligibleMemberships?.find(
-        (item) => item.remainingSessions !== null && item.remainingSessions > 0,
-      ) || schedule?.eligibleMemberships?.[0];
       setIsSubmittingRequest(true);
       setRequestError('');
       setRequestMessage('');
       try {
-        await bookCustomerPortalSchedule(selectedScheduleId, membership?.id);
-        setRequestMessage(t('Jadwal kelas berhasil diambil.'));
+        const data = await createCustomerPortalMembershipRequest({
+          location_id: selectedLocationId,
+          trainer_id: schedule?.trainerId || trainers[0]?.id,
+          request_mode: membershipRequestMode,
+          ...(membershipRequestMode === 'replace'
+            ? { membership_id: targetMembershipId }
+            : {}),
+          target_class_id: selectedClass.id,
+          target_schedule_id: selectedScheduleId,
+        });
+        const location = locations.find((item) => item.id === selectedLocationId);
+        const createdRequest = {
+          ...data.request,
+          locationName: location?.name || '',
+          packageName: selectedClass.name,
+          usageType: 'group_class',
+          requestMode: membershipRequestMode,
+          targetMembershipId: membershipRequestMode === 'replace'
+            ? targetMembershipId
+            : null,
+          targetClassId: selectedClass.id,
+          targetScheduleId: selectedScheduleId,
+          trainerId: schedule?.trainerId,
+          trainerName: schedule?.trainerName,
+        };
+        setDashboard((current) => ({
+          ...current,
+          membershipRequest: createdRequest,
+          membershipRequests: [
+            createdRequest,
+            ...(current?.membershipRequests || []).filter(
+              (request) => request.id !== createdRequest.id,
+            ),
+          ],
+        }));
+        setRequestMessage(t('Pengajuan terkirim dan menunggu tindak lanjut SPV.'));
         setIsPickerOpen(false);
-        await refreshPortalScheduleData();
       } catch (error) {
         setRequestError(error.message);
       } finally {
@@ -525,9 +509,15 @@ function CustomerDashboard() {
               <div className="customer-dashboard__cards">
                 {activeMemberships.map((membership) => (
                     <article className="customer-dashboard__detail-card" key={membership.id}>
-                      <h3>{membership.packageName || t('Membership')}</h3>
+                      <h3>
+                        {membership.className
+                          || membership.packageName
+                          || t('Membership')}
+                      </h3>
                       <span className="customer-dashboard__membership-badge">
-                        {t(`membership.type.${membership.usageType}`)}
+                        {membership.className
+                          ? t('One Day · 1 Sesi')
+                          : t(`membership.type.${membership.usageType}`)}
                       </span>
                       {membership.className && (
                         <p>{t('Kelas')}: {membership.className}</p>

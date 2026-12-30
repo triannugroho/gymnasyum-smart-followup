@@ -122,6 +122,115 @@ test('membership approval parameters accept null and filled class targets', {
     password: process.env.PGPASSWORD,
     database: process.env.PGDATABASE,
   });
+
+  test('class approval persists a one-day membership and selected schedule link', {
+    skip: !isLocalDatabase
+      || !process.env.PGPASSWORD
+      ? 'Local gymnasyum_db owner credentials are required.'
+      : false,
+  }, async () => {
+    const client = new pg.Client({
+      host: process.env.PGHOST,
+      port: Number(process.env.PGPORT),
+      user: process.env.PGUSER,
+      password: process.env.PGPASSWORD,
+      database: process.env.PGDATABASE,
+    });
+    await client.connect();
+    try {
+      await client.query('BEGIN');
+      const source = await client.query(
+        `SELECT schedule.id AS "scheduleId",
+           schedule.class_id AS "classId",
+           schedule.gym_location_id AS "locationId",
+           schedule.trainer_id AS "trainerId",
+           schedule.starts_at AS "startsAt",
+           customer.id AS "customerId",
+           customer.user_id AS "userId"
+         FROM schedules schedule
+         JOIN schedule_classes schedule_class
+           ON schedule_class.id = schedule.class_id
+         JOIN customers customer
+           ON customer.status = 'active'
+         WHERE schedule.status = 'scheduled'
+           AND schedule.deleted_at IS NULL
+           AND schedule.starts_at > NOW()
+           AND NOT EXISTS (
+             SELECT 1
+             FROM schedule_members schedule_member
+             WHERE schedule_member.schedule_id = schedule.id
+               AND schedule_member.customer_id = customer.id
+               AND schedule_member.removed_at IS NULL
+           )
+         LIMIT 1`,
+      );
+      if (!source.rowCount) {
+        await client.query('ROLLBACK');
+        return;
+      }
+
+      const values = source.rows[0];
+      const membership = await client.query(
+        `INSERT INTO customer_memberships (
+           customer_id, gym_location_id, membership_package_id,
+           membership_class_id, trainer_id, membership_start,
+           membership_end, session_quota, contact_permission, status,
+           created_by, session_usage_started_at
+         )
+         VALUES (
+           $1::uuid, $2::uuid, NULL, $3::uuid, $4::uuid,
+           ($5::timestamptz AT TIME ZONE 'Asia/Jakarta')::date,
+           ($5::timestamptz AT TIME ZONE 'Asia/Jakarta')::date,
+           1, FALSE, 'active', $6::uuid, $5::timestamptz
+         )
+         RETURNING id, membership_package_id AS "packageId",
+           membership_class_id AS "classId", membership_start AS "startDate",
+           membership_end AS "endDate", session_quota AS "sessionQuota"`,
+        [
+          values.customerId,
+          values.locationId,
+          values.classId,
+          values.trainerId,
+          values.startsAt,
+          values.userId,
+        ],
+      );
+      assert.equal(membership.rows[0].packageId, null);
+      assert.equal(membership.rows[0].classId, values.classId);
+      assert.equal(membership.rows[0].sessionQuota, 1);
+      assert.equal(
+        membership.rows[0].startDate.toISOString().slice(0, 10),
+        membership.rows[0].endDate.toISOString().slice(0, 10),
+      );
+
+      const booking = await client.query(
+        `INSERT INTO schedule_members (
+           schedule_id, customer_id, membership_id
+         )
+         VALUES ($1::uuid, $2::uuid, $3::uuid)
+         RETURNING id`,
+        [values.scheduleId, values.customerId, membership.rows[0].id],
+      );
+      assert.equal(booking.rowCount, 1);
+
+      const conflict = await client.query(
+        `SELECT 1
+         FROM schedule_members schedule_member
+         JOIN schedules existing_schedule
+           ON existing_schedule.id = schedule_member.schedule_id
+         WHERE schedule_member.customer_id = $1::uuid
+           AND schedule_member.removed_at IS NULL
+           AND existing_schedule.starts_at = $2::timestamptz
+           AND existing_schedule.id <> $3::uuid
+         LIMIT 1`,
+        [values.customerId, values.startsAt, values.scheduleId],
+      );
+      assert.equal(conflict.rowCount, 0);
+      await client.query('ROLLBACK');
+    } finally {
+      await client.end();
+    }
+  });
   await client.connect();
   try {
     await client.query('BEGIN');

@@ -16,7 +16,7 @@ const getRemainingSessionsForMembership = async (client, membershipId) => {
        )
      END AS remaining_sessions
      FROM customer_memberships membership
-     JOIN schedule_packages membership_package
+     LEFT JOIN schedule_packages membership_package
        ON membership_package.id = membership.membership_package_id
      CROSS JOIN LATERAL (
        SELECT COUNT(DISTINCT attendance.id)::int AS used_sessions
@@ -51,7 +51,7 @@ const getRemainingSessionsForMembership = async (client, membershipId) => {
          AND (
            (
              schedule.type = 'group_class'
-             AND membership_package.usage_type = 'group_class'
+             AND COALESCE(membership_package.usage_type, 'group_class') = 'group_class'
              AND (
                membership.membership_class_id IS NULL
                OR membership.membership_class_id = schedule.class_id
