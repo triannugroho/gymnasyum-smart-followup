@@ -57,6 +57,20 @@ const createSchedule = async (req, res, next) => {
         400,
       );
     }
+    if (result.trainerConflict) {
+      return response.error(
+        res,
+        'The selected trainer already has a schedule that overlaps this time',
+        409,
+      );
+    }
+    if (result.capacityExceeded) {
+      return response.error(
+        res,
+        'The schedule capacity cannot be lower than its current participant count',
+        409,
+      );
+    }
     if (result.timeConflict) {
       return response.error(
         res,
@@ -108,6 +122,20 @@ const updateSchedule = async (req, res, next) => {
         res,
         'Every schedule member must have a verified, current membership that matches this activity and class',
         400,
+      );
+    }
+    if (result.trainerConflict) {
+      return response.error(
+        res,
+        'The selected trainer already has a schedule that overlaps this time',
+        409,
+      );
+    }
+    if (result.capacityExceeded) {
+      return response.error(
+        res,
+        'The schedule capacity cannot be lower than its current participant count',
+        409,
       );
     }
     if (result.timeConflict) {

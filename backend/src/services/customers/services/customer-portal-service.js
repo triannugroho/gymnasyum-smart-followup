@@ -198,6 +198,8 @@ const serializeSchedule = (schedule) => ({
   endsAt: schedule.endsAt,
   trainerName: schedule.trainerName,
   location: schedule.location,
+  capacity: schedule.capacity,
+  availableSlots: schedule.availableSlots,
 });
 
 const serializeAttendance = (attendance) => ({
@@ -552,6 +554,12 @@ const createCustomerPortalService = ({
       if (result.quotaExceeded) {
         throw new CustomerPortalError(
           'Sisa sesi membership aktif tidak mencukupi untuk mengambil jadwal ini.',
+          409,
+        );
+      }
+      if (result.capacityExceeded) {
+        throw new CustomerPortalError(
+          'Kapasitas jadwal sudah penuh.',
           409,
         );
       }

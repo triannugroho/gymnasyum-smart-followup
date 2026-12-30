@@ -14,6 +14,7 @@ import {
   scheduleMasterDataSchema,
   scheduleMasterResourceIdSchema,
   scheduleMasterResourceSchema,
+  scheduleMasterUpdateDataSchema,
 } from '../validator/schema.js';
 
 const router = Router();
@@ -45,7 +46,7 @@ router.put(
   '/:resource/:id',
   authorization('admin'),
   validate(scheduleMasterResourceIdSchema, 'params'),
-  validate(scheduleMasterDataSchema),
+  validate(scheduleMasterUpdateDataSchema),
   updateScheduleMaster,
 );
 router.patch(

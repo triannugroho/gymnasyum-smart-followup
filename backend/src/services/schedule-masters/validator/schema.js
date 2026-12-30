@@ -18,6 +18,11 @@ export const scheduleMasterResourceIdSchema = Joi.object({
 
 export const scheduleMasterDataSchema = Joi.object({
   name: Joi.string().trim().min(2).max(150).required(),
+  gym_location_id: uuid.when('$resource', {
+    is: 'trainers',
+    then: Joi.required(),
+    otherwise: Joi.forbidden(),
+  }),
   usage_type: Joi.string()
     .valid('group_class', 'personal_training', 'open_gym')
     .when('$resource', {
@@ -61,3 +66,8 @@ export const scheduleMasterDataSchema = Joi.object({
     otherwise: Joi.forbidden(),
   }),
 });
+
+export const scheduleMasterUpdateDataSchema = scheduleMasterDataSchema.fork(
+  ['gym_location_id'],
+  (schema) => schema.forbidden(),
+);

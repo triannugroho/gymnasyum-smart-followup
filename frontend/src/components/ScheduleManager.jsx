@@ -21,6 +21,7 @@ const emptyForm = {
   trainerId: '',
   locationId: '',
   memberIds: [],
+  capacity: 12,
   startsAt: '',
   endsAt: '',
 };
@@ -327,6 +328,7 @@ function ScheduleManager({ title, description, canManage }) {
       trainerId: schedule.trainerId || '',
       locationId: schedule.locationId || '',
       memberIds: members.map((member) => member.id),
+      capacity: schedule.capacity ?? (schedule.type === 'group_class' ? 12 : 1),
       startsAt: toLocalDateTime(schedule.startsAt),
       endsAt: toLocalDateTime(schedule.endsAt),
     });
@@ -368,6 +370,10 @@ function ScheduleManager({ title, description, canManage }) {
       setError('Pilih setidaknya satu member untuk Personal Training.');
       return;
     }
+    if (!form.trainerId) {
+      setError('schedule.validation.trainerRequired');
+      return;
+    }
     setSaving(true);
     setError('');
     try {
@@ -378,6 +384,7 @@ function ScheduleManager({ title, description, canManage }) {
         trainer_id: form.trainerId || null,
         location_id: form.locationId || null,
         member_ids: form.memberIds,
+        capacity: Number(form.capacity),
         starts_at: toApiDateTime(form.startsAt),
         ends_at: toApiDateTime(form.endsAt),
       };
@@ -561,6 +568,7 @@ function ScheduleManager({ title, description, canManage }) {
                     ...previous,
                     type,
                     classId: type === 'group_class' ? previous.classId : '',
+                    capacity: type === 'group_class' ? 12 : 1,
                     packageId: masterData.packages.some(
                       (item) => item.id === previous.packageId
                         && item.usageType === packageType,
@@ -573,6 +581,19 @@ function ScheduleManager({ title, description, canManage }) {
                 <option value="group_class">{t('Kelas Grup')}</option>
                 <option value="personal_training">{t('Personal Training')}</option>
               </select>
+            </label>
+
+            <label>
+              {t('Kapasitas')}
+              <input
+                type="number"
+                min="1"
+                max="100"
+                step="1"
+                value={form.capacity}
+                onChange={(event) => updateForm('capacity', event.target.value)}
+                required
+              />
             </label>
 
             <ScheduleDateTimeField
@@ -808,6 +829,12 @@ function ScheduleManager({ title, description, canManage }) {
                     <dt className="spv-record-card__label">{t('Member')}</dt>
                     <dd className="spv-record-card__value">
                       {participants.length ? participants.join(', ') : t('Belum ada')}
+                    </dd>
+                  </div>
+                  <div className="spv-record-card__field">
+                    <dt className="spv-record-card__label">{t('Kapasitas')}</dt>
+                    <dd className="spv-record-card__value">
+                      {schedule.bookedCount ?? participants.length} / {schedule.capacity}
                     </dd>
                   </div>
                   {schedule.description && (

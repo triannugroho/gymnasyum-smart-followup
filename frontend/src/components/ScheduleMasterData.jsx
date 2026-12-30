@@ -37,7 +37,7 @@ function ScheduleMasterData({ data, loading }) {
       <div className="schedule-master-heading">
         <div>
           <h2>{t('Master Data Jadwal')}</h2>
-          <p>{t('Master data ini merupakan katalog global. Perubahan membutuhkan otorisasi global; halaman ini hanya untuk melihat data.')}</p>
+          <p>{t('Master data ini hanya menampilkan data yang tersedia di cabang aktif SPV.')}</p>
         </div>
       </div>
 
@@ -69,6 +69,7 @@ function ScheduleMasterData({ data, loading }) {
               <tr>
                 <th>{t(resource.fieldLabel)}</th>
                 {resource.requiresUsageType && <th>{t('Jenis Penggunaan')}</th>}
+                {resource.key === 'trainers' && <th>{t('Cabang')}</th>}
               </tr>
             </thead>
             <tbody>
@@ -77,6 +78,13 @@ function ScheduleMasterData({ data, loading }) {
                   <td>{item.name}</td>
                   {resource.requiresUsageType && (
                     <td>{t(`membership.type.${item.usageType}`)}</td>
+                  )}
+                  {resource.key === 'trainers' && (
+                    <td>
+                      <span className="schedule-master-branch-badge">
+                        {item.gymLocationName || t('Belum ditentukan')}
+                      </span>
+                    </td>
                   )}
                 </tr>
               ))}

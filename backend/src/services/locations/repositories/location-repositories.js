@@ -25,7 +25,11 @@ const masterTables = Object.freeze({
     selectColumns: `master.id, master.name, master.tier,
       master.specialization, master.whatsapp_number AS "whatsappNumber",
       master.is_active AS "isActive",
-      master.archived_at AS "archivedAt"`,
+      master.archived_at AS "archivedAt",
+      master.gym_location_id AS "gymLocationId",
+      (SELECT branch.name
+       FROM gym_locations branch
+       WHERE branch.id = master.gym_location_id) AS "gymLocationName"`,
   },
 });
 
@@ -112,6 +116,7 @@ const findMasterData = async (locationId, includeArchived = false) => {
            ON mapping.${config.idColumn} = master.id
            AND mapping.gym_location_id = $1
          WHERE ($2::boolean OR master.archived_at IS NULL)
+           ${resource === 'trainers' ? 'AND master.gym_location_id = $1' : ''}
          ORDER BY master.name`,
         [locationId, includeArchived],
       );
@@ -139,8 +144,13 @@ const updateMasterData = async (locationId, data) => {
       const existing = await client.query(
         `SELECT COUNT(*)::int AS count
          FROM ${config.source}
-           WHERE id = ANY($1::uuid[]) AND archived_at IS NULL`,
-        [ids],
+         WHERE id = ANY($1::uuid[]) AND archived_at IS NULL
+           ${config.source === 'schedule_trainers'
+    ? 'AND gym_location_id = $2'
+    : ''}`,
+        config.source === 'schedule_trainers'
+          ? [ids, locationId]
+          : [ids],
       );
       if (existing.rows[0].count !== ids.length) {
         await client.query('ROLLBACK');

@@ -349,6 +349,7 @@ const getBranchScheduleMasters = async (
      FROM gym_location_trainers mapping
      JOIN schedule_trainers trainer ON trainer.id = mapping.trainer_id
      WHERE mapping.gym_location_id = $1
+       AND trainer.gym_location_id = $1
        AND mapping.is_available = TRUE
        AND trainer.is_active = TRUE
        AND trainer.archived_at IS NULL
@@ -472,10 +473,10 @@ const findOrCreateSchedule = async (client, adminId, schedule) => {
       `UPDATE schedules
        SET title = $1, description = $2, type = $3, customer_id = $4,
            trainer_name = $5, location = $6, starts_at = $7, ends_at = $8,
-           status = $9, reminder_2h_enabled = $10, class_id = $11,
-           package_id = $12, trainer_id = $13, location_id = $14,
-           gym_location_id = $15, updated_at = NOW()
-       WHERE id = $16`,
+           capacity = $9, status = $10, reminder_2h_enabled = $11, class_id = $12,
+           package_id = $13, trainer_id = $14, location_id = $15,
+           gym_location_id = $16, updated_at = NOW()
+       WHERE id = $17`,
       [
         schedule.title,
         schedule.description,
@@ -485,6 +486,7 @@ const findOrCreateSchedule = async (client, adminId, schedule) => {
         schedule.location,
         schedule.startsAt,
         schedule.endsAt,
+        schedule.capacity ?? (schedule.type === 'group_class' ? 20 : 1),
         schedule.status,
         schedule.reminder2hEnabled,
         schedule.classId,
@@ -501,9 +503,9 @@ const findOrCreateSchedule = async (client, adminId, schedule) => {
   const result = await client.query(
     `INSERT INTO schedules
        (title, description, type, customer_id, trainer_name, location,
-        starts_at, ends_at, status, reminder_2h_enabled, created_by,
+        starts_at, ends_at, capacity, status, reminder_2h_enabled, created_by,
         class_id, package_id, trainer_id, location_id, gym_location_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
      RETURNING id`,
     [
       schedule.title,
@@ -514,6 +516,7 @@ const findOrCreateSchedule = async (client, adminId, schedule) => {
       schedule.location,
       schedule.startsAt,
       schedule.endsAt,
+      schedule.capacity ?? (schedule.type === 'group_class' ? 20 : 1),
       schedule.status,
       schedule.reminder2hEnabled,
       adminId,

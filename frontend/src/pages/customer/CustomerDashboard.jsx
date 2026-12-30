@@ -299,8 +299,9 @@ function CustomerDashboard() {
   const activeMemberships = memberships.filter(
     (membership) => membership.isCurrent,
   );
-  const hasGroupClassMembership = activeMemberships.some(
-    (membership) => membership.usageType === 'group_class',
+  const hasBookableMembership = activeMemberships.some(
+    (membership) => ['group_class', 'personal_training']
+      .includes(membership.usageType),
   );
   const membershipRequestStatus = dashboard?.membershipRequest?.status;
   const showMembershipRequestStatus = Boolean(
@@ -501,7 +502,7 @@ function CustomerDashboard() {
             <div className="customer-dashboard__section-heading">
               <h2 id="customer-schedules-title">{t('Jadwal kelas mendatang')}</h2>
               <p>{t('Jadwal mendatang untuk membership aktif Anda.')}</p>
-              {hasGroupClassMembership && (
+              {hasBookableMembership && (
                 <button
                   className="customer-dashboard__primary-button customer-dashboard__schedule-book-button"
                   type="button"
@@ -554,20 +555,18 @@ function CustomerDashboard() {
                           <dd>{getScheduleLocation(schedule)}</dd>
                         </div>
                       </dl>
-                      {schedule.type === 'group_class' && (
-                        <div className="customer-dashboard__schedule-actions">
-                          <button
-                            className="customer-dashboard__secondary-button"
-                            type="button"
-                            onClick={() => handleCancelSchedule(schedule.id)}
-                            disabled={Boolean(updatingScheduleId)}
-                          >
-                            {updatingScheduleId === schedule.id
-                              ? t('Membatalkan jadwal...')
-                              : t('Batalkan')}
-                          </button>
-                        </div>
-                      )}
+                      <div className="customer-dashboard__schedule-actions">
+                        <button
+                          className="customer-dashboard__secondary-button"
+                          type="button"
+                          onClick={() => handleCancelSchedule(schedule.id)}
+                          disabled={Boolean(updatingScheduleId)}
+                        >
+                          {updatingScheduleId === schedule.id
+                            ? t('Membatalkan jadwal...')
+                            : t('Batalkan')}
+                        </button>
+                      </div>
                     </article>
                   ))}
                 </div>
@@ -645,6 +644,11 @@ function CustomerDashboard() {
                       <strong>{schedule.title}</strong>
                       <span>{formatDateTime(schedule.startsAt)}</span>
                       <span>{schedule.location || t('Belum ditentukan')}</span>
+                      <span>
+                        {t('Kuota tersedia: {{count}}', {
+                          count: formatNumber(schedule.availableSlots),
+                        })}
+                      </span>
                     </div>
                     <button
                       className="customer-dashboard__primary-button"

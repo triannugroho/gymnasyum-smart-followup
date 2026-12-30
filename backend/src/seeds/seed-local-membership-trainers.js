@@ -18,12 +18,6 @@ const locations = [
       ['Rafi Mahendra', 'Functional fitness', 'Master Trainer'],
       ['Dimas Pratama', 'Weight management', 'Senior Coach'],
       ['Fajar Nugraha', 'Mobility and flexibility', 'Junior Coach'],
-      ['Bayu Saputra', 'Sports conditioning', 'Senior Coach'],
-      ['Reza Firmansyah', 'Strength training', 'Junior Coach'],
-      ['Arif Setiawan', 'Beginner fitness', 'Senior Coach'],
-      ['Yoga Prakoso', 'Functional fitness', 'Master Trainer'],
-      ['Ilham Ramadhan', 'Weight management', 'Junior Coach'],
-      ['Kevin Santoso', 'Sports conditioning', 'Senior Coach'],
     ],
   },
   {
@@ -33,12 +27,6 @@ const locations = [
       ['Aditya Kurniawan', 'Functional fitness', 'Master Trainer'],
       ['Niko Wijaya', 'Weight management', 'Junior Coach'],
       ['Daffa Prasetyo', 'Mobility and flexibility', 'Senior Coach'],
-      ['Bima Arya', 'Sports conditioning', 'Senior Coach'],
-      ['Galih Permana', 'Beginner fitness', 'Junior Coach'],
-      ['Rizky Hidayat', 'Strength training', 'Master Trainer'],
-      ['Hendra Kusuma', 'Functional fitness', 'Senior Coach'],
-      ['Tio Mahardika', 'Weight management', 'Junior Coach'],
-      ['Farhan Akbar', 'Sports conditioning', 'Senior Coach'],
     ],
   },
   {
@@ -48,12 +36,6 @@ const locations = [
       ['Dion Mahendra', 'Functional fitness', 'Master Trainer'],
       ['Bagas Ramadhan', 'Weight management', 'Junior Coach'],
       ['Raka Saputra', 'Mobility and flexibility', 'Senior Coach'],
-      ['Yusuf Maulana', 'Sports conditioning', 'Senior Coach'],
-      ['Rendy Firmansyah', 'Beginner fitness', 'Junior Coach'],
-      ['Fikri Setiawan', 'Strength training', 'Master Trainer'],
-      ['Wahyu Nugroho', 'Functional fitness', 'Senior Coach'],
-      ['Alvin Kurnia', 'Weight management', 'Junior Coach'],
-      ['Deni Prakoso', 'Sports conditioning', 'Senior Coach'],
     ],
   },
 ];
@@ -140,90 +122,192 @@ const seedTrainers = async (client) => {
       throw new Error(`Expected one active branch for ${location.name}.`);
     }
     const locationId = locationResult.rows[0].id;
-    for (const [trainerName, specialization, tier] of location.trainers) {
-      const name = `Local Demo Trainer - ${location.name.replace('Gymnasium ', '')} - ${trainerName}`;
-      const trainerResult = await client.query(
-        `INSERT INTO schedule_trainers
-           (name, tier, specialization, is_active)
-         VALUES ($1, $2, $3, TRUE)
-         ON CONFLICT (name) WHERE archived_at IS NULL
-         DO UPDATE SET
-           tier = EXCLUDED.tier,
-           specialization = EXCLUDED.specialization,
-           is_active = TRUE,
-           updated_at = NOW()
-         WHERE schedule_trainers.tier IS DISTINCT FROM EXCLUDED.tier
-           OR schedule_trainers.specialization
-             IS DISTINCT FROM EXCLUDED.specialization
-           OR schedule_trainers.is_active IS DISTINCT FROM TRUE
-         RETURNING id`,
-        [name, tier, specialization],
+    const activeNonFixtureResult = await client.query(
+      `SELECT COUNT(*)::int AS count
+       FROM schedule_trainers trainer
+       WHERE trainer.gym_location_id = $1
+         AND trainer.archived_at IS NULL
+         AND trainer.is_active = TRUE
+         AND trainer.name <> ALL($2::text[])
+         AND trainer.name NOT LIKE 'Local Demo Trainer - %'`,
+      [locationId, location.trainers.map(([name]) => name)],
+    );
+    const activeFixtureCount = 4 - activeNonFixtureResult.rows[0].count;
+    if (activeFixtureCount < 0 || activeFixtureCount > 4) {
+      throw new Error(
+        `Expected at most four active real trainers for ${location.name}.`,
       );
-      let trainerId = trainerResult.rows[0]?.id;
-      if (!trainerId) {
-        const existing = await client.query(
-          `SELECT id
-           FROM schedule_trainers
-           WHERE name = $1 AND archived_at IS NULL AND is_active = TRUE`,
-          [name],
+    }
+
+    const fixtureTrainers = await client.query(
+      `SELECT id
+       FROM schedule_trainers
+       WHERE gym_location_id = $1
+         AND archived_at IS NULL
+         AND name LIKE 'Local Demo Trainer - %'
+       ORDER BY id
+       FOR UPDATE`,
+      [locationId],
+    );
+    for (let index = 0; index < location.trainers.length; index += 1) {
+      const [name, specialization, tier] = location.trainers[index];
+      const isActive = index < activeFixtureCount;
+      const existingName = await client.query(
+        `SELECT id, gym_location_id AS "gymLocationId"
+         FROM schedule_trainers
+         WHERE name = $1 AND archived_at IS NULL`,
+        [name],
+      );
+      if (
+        existingName.rowCount
+        && existingName.rows[0].gymLocationId !== locationId
+      ) {
+        throw new Error(`Trainer ${name} is already assigned to another branch.`);
+      }
+
+      const fixtureId = fixtureTrainers.rows[index]?.id;
+      let trainerId = existingName.rows[0]?.id || fixtureId;
+      if (trainerId) {
+        await client.query(
+          `UPDATE schedule_trainers
+           SET name = $1, tier = $2, specialization = $3,
+             is_active = $4, updated_at = NOW()
+           WHERE id = $5 AND gym_location_id = $6`,
+          [name, tier, specialization, isActive, trainerId, locationId],
         );
-        trainerId = existing.rows[0]?.id;
+      } else {
+        const inserted = await client.query(
+          `INSERT INTO schedule_trainers
+             (name, tier, specialization, is_active, gym_location_id)
+           VALUES ($1, $2, $3, $4, $5)
+           RETURNING id`,
+          [name, tier, specialization, isActive, locationId],
+        );
+        trainerId = inserted.rows[0].id;
       }
-      if (!trainerId) {
-        throw new Error('Trainer fixture could not be resolved after upsert.');
-      }
+
       await client.query(
         `INSERT INTO gym_location_trainers
            (gym_location_id, trainer_id, is_available)
-         VALUES ($1, $2, TRUE)
+         VALUES ($1, $2, $3)
          ON CONFLICT (gym_location_id, trainer_id)
-         DO UPDATE SET is_available = TRUE, updated_at = NOW()
-         WHERE gym_location_trainers.is_available IS DISTINCT FROM TRUE`,
-        [locationId, trainerId],
+         DO UPDATE SET is_available = EXCLUDED.is_available,
+           updated_at = NOW()
+         WHERE gym_location_trainers.is_available
+           IS DISTINCT FROM EXCLUDED.is_available`,
+        [locationId, trainerId, isActive],
       );
     }
+
+    const usedFixtureIds = fixtureTrainers.rows
+      .slice(location.trainers.length)
+      .map(({ id }) => id);
+    if (usedFixtureIds.length) {
+      await client.query(
+        `UPDATE schedule_trainers
+         SET is_active = FALSE, updated_at = NOW()
+         WHERE id = ANY($1::uuid[])`,
+        [usedFixtureIds],
+      );
+      await client.query(
+        `UPDATE gym_location_trainers
+         SET is_available = FALSE, updated_at = NOW()
+         WHERE gym_location_id = $1 AND trainer_id = ANY($2::uuid[])`,
+        [locationId, usedFixtureIds],
+      );
+    }
+
+    const remainingFixtures = await client.query(
+      `SELECT id
+       FROM schedule_trainers
+       WHERE gym_location_id = $1
+         AND archived_at IS NULL
+         AND name LIKE 'Local Demo Trainer - %'
+       ORDER BY id
+       FOR UPDATE`,
+      [locationId],
+    );
+    for (const [index, trainer] of remainingFixtures.rows.entries()) {
+      await client.query(
+        `UPDATE schedule_trainers
+         SET name = $1, is_active = FALSE, updated_at = NOW()
+         WHERE id = $2`,
+        [
+          `Pelatih ${location.name.replace('Gymnasyum ', '')} Cadangan ${index + 1}`,
+          trainer.id,
+        ],
+      );
+      await client.query(
+        `UPDATE gym_location_trainers
+         SET is_available = FALSE, updated_at = NOW()
+         WHERE trainer_id = $1 AND is_available = TRUE`,
+        [trainer.id],
+      );
+    }
+
+    await client.query(
+      `INSERT INTO gym_location_trainers
+         (gym_location_id, trainer_id, is_available)
+       SELECT $1, trainer.id, TRUE
+       FROM schedule_trainers trainer
+       WHERE trainer.gym_location_id = $1
+         AND trainer.is_active = TRUE
+         AND trainer.archived_at IS NULL
+       ON CONFLICT (gym_location_id, trainer_id)
+       DO UPDATE SET is_available = TRUE, updated_at = NOW()
+       WHERE gym_location_trainers.is_available IS DISTINCT FROM TRUE`,
+      [locationId],
+    );
   }
 
   const verification = await client.query(
     `SELECT location.name,
-       COUNT(DISTINCT trainer.id)::int AS active_trainer_count,
        COUNT(DISTINCT trainer.id) FILTER (
-         WHERE mapping.is_available = TRUE
+         WHERE trainer.is_active = TRUE
+       )::int AS active_trainer_count,
+       COUNT(DISTINCT trainer.id) FILTER (
+         WHERE trainer.is_active = TRUE AND mapping.is_available = TRUE
        )::int AS available_trainer_count,
        COUNT(DISTINCT trainer.id) FILTER (
-         WHERE trainer.name LIKE ANY($2::text[])
+         WHERE trainer.is_active = TRUE AND trainer.name = ANY($2::text[])
        )::int AS fixture_trainer_count,
        COUNT(DISTINCT trainer.id) FILTER (
-         WHERE mapping.is_available = TRUE
-           AND trainer.name LIKE ANY($2::text[])
+         WHERE trainer.is_active = TRUE
+           AND mapping.is_available = TRUE
+           AND trainer.name = ANY($2::text[])
        )::int AS available_fixture_trainer_count
      FROM gym_locations location
      LEFT JOIN gym_location_trainers mapping
        ON mapping.gym_location_id = location.id
+       AND mapping.trainer_id IN (
+         SELECT trainer.id
+         FROM schedule_trainers trainer
+         WHERE trainer.gym_location_id = location.id
+       )
      LEFT JOIN schedule_trainers trainer
-       ON trainer.id = mapping.trainer_id
-       AND trainer.is_active = TRUE
+       ON trainer.gym_location_id = location.id
        AND trainer.archived_at IS NULL
      WHERE location.status = 'active'
        AND location.name = ANY($1::text[])
      GROUP BY location.name`,
     [
       locations.map(({ name }) => name),
-      locations.map(
-        ({ name }) => `Local Demo Trainer - ${name.replace('Gymnasium ', '')} - %`,
-      ),
+      locations.flatMap(({ trainers }) => trainers.map(([name]) => name)),
     ],
   );
   for (const location of locations) {
     const branch = verification.rows.find((row) => row.name === location.name);
     if (
       !branch
-      || branch.active_trainer_count < 10
-      || branch.available_trainer_count < 10
-      || branch.fixture_trainer_count < 10
-      || branch.available_fixture_trainer_count < 10
+      || branch.active_trainer_count < 3
+      || branch.active_trainer_count > 4
+      || branch.available_trainer_count !== branch.active_trainer_count
+      || branch.fixture_trainer_count > 4
+      || branch.available_fixture_trainer_count !== branch.fixture_trainer_count
     ) {
-      throw new Error(`Trainer fixture validation failed for ${location.name}.`);
+      throw new Error(
+        `Trainer fixture validation failed for ${location.name}: ${JSON.stringify(branch)}`,
+      );
     }
   }
   return Object.fromEntries(
@@ -323,6 +407,7 @@ run().catch((error) => {
   console.error(JSON.stringify({
     message: 'Local membership trainer fixtures failed.',
     code: error.code || 'fixture_error',
+    reason: error.message,
   }));
   process.exitCode = 1;
 });

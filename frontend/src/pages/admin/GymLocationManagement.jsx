@@ -311,6 +311,7 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
         : Number(masterForm.sessionQuota);
     }
     if (masterResource === 'trainers') {
+      if (!editingMasterId) data.gym_location_id = activeLocationId;
       data.tier = masterForm.tier;
       data.specialization = masterForm.specialization.trim();
       data.whatsapp_number = masterForm.whatsappNumber.trim();
@@ -340,7 +341,7 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
           ...result.master,
           isAvailable: existingItems.find(
             (item) => item.id === result.master.id,
-          )?.isAvailable || false,
+          )?.isAvailable ?? result.master.isAvailable ?? false,
         };
         const hasItem = existingItems.some(
           (item) => item.id === result.master.id,
@@ -863,6 +864,9 @@ function GymLocationManagement({ locations, onLocationsChanged }) {
                         )}
                         {masterResource === 'trainers' && (
                           <>
+                            <small className="location-master-option__branch">
+                              {t('Cabang')}: {item.gymLocationName || t('Belum ditentukan')}
+                            </small>
                             <small>
                               {[item.tier, item.specialization]
                                 .filter(Boolean)

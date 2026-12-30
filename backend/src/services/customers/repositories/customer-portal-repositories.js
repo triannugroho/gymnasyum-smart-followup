@@ -1,5 +1,6 @@
 import pool from '../../../config/database.js';
 import {
+  allocateFutureBookingsForMembership,
   getRemainingSessionsForMembership,
   reconcileFutureBookingsForMembership,
 } from './membership-schedule-reconciler.js';
@@ -300,6 +301,7 @@ const findMembershipOptionsByLocationId = async (locationId) => {
        FROM gym_location_trainers mapping
        JOIN schedule_trainers trainer
          ON trainer.id = mapping.trainer_id
+         AND trainer.gym_location_id = $1
          AND trainer.is_active = TRUE
          AND trainer.archived_at IS NULL
        WHERE mapping.gym_location_id = $1
@@ -359,6 +361,7 @@ const createMembershipRequest = async ({
          AND trainer_mapping.is_available = TRUE
        JOIN schedule_trainers trainer
          ON trainer.id = trainer_mapping.trainer_id
+         AND trainer.gym_location_id = location.id
          AND trainer.is_active = TRUE
          AND trainer.archived_at IS NULL
        WHERE location.id = $1
@@ -499,6 +502,7 @@ const processMembershipRequest = async (
          AND trainer_mapping.is_available = TRUE
        JOIN schedule_trainers trainer
          ON trainer.id = trainer_mapping.trainer_id
+         AND trainer.gym_location_id = location.id
          AND trainer.is_active = TRUE
          AND trainer.archived_at IS NULL
        WHERE location.id = $1
@@ -563,6 +567,17 @@ const processMembershipRequest = async (
       customerId: request.customerId,
       locationId: request.locationId,
       packageId: request.packageId,
+      packageType: optionResult.rows[0].usage_type,
+      membershipClassId: null,
+      membershipStart: membership.membershipStart,
+      membershipEnd: membership.membershipEnd,
+      sessionUsageStartedAt: membership.sessionUsageStartedAt,
+      gender: request.gender,
+      remainingSessions,
+    });
+    await allocateFutureBookingsForMembership(client, {
+      customerId: request.customerId,
+      locationId: request.locationId,
       packageType: optionResult.rows[0].usage_type,
       membershipClassId: null,
       membershipStart: membership.membershipStart,
@@ -804,7 +819,7 @@ const findAvailablePortalSchedulesByUserId = async (userId) => {
   const result = await pool.query(
     `${customerUpcomingScheduleCtes},
      booked_session_counts AS (
-       SELECT membership_id, COUNT(*)::int AS booked_sessions
+       SELECT membership_id, COUNT(DISTINCT id)::int AS booked_sessions
        FROM ranked_schedules
        GROUP BY membership_id
      ),
@@ -820,11 +835,47 @@ const findAvailablePortalSchedulesByUserId = async (userId) => {
        FROM membership_capacity membership
        JOIN schedules schedule
          ON schedule.gym_location_id = membership.gym_location_id
+       JOIN users slot_creator
+         ON slot_creator.id = schedule.created_by
+         AND slot_creator.role = 'spv'
+         AND slot_creator.gym_location_id = schedule.gym_location_id
+         AND slot_creator.is_active = TRUE
+       JOIN schedule_trainers slot_trainer
+         ON slot_trainer.id = schedule.trainer_id
+         AND slot_trainer.gym_location_id = schedule.gym_location_id
+         AND slot_trainer.is_active = TRUE
+         AND slot_trainer.archived_at IS NULL
        JOIN linked_customer customer
          ON customer.id = membership.customer_id
        LEFT JOIN booked_session_counts booked
          ON booked.membership_id = membership.membership_id
-       WHERE schedule.type = 'group_class'
+       WHERE schedule.type IN ('group_class', 'personal_training')
+         AND (
+           schedule.type <> 'group_class'
+           OR EXISTS (
+             SELECT 1
+             FROM gym_location_classes class_mapping
+             JOIN schedule_classes class
+               ON class.id = class_mapping.class_id
+               AND class.archived_at IS NULL
+             WHERE class_mapping.gym_location_id = schedule.gym_location_id
+               AND class_mapping.class_id = schedule.class_id
+               AND class_mapping.is_available = TRUE
+           )
+         )
+         AND (
+           schedule.package_id IS NULL
+           OR EXISTS (
+             SELECT 1
+             FROM gym_location_packages package_mapping
+             JOIN schedule_packages package
+               ON package.id = package_mapping.package_id
+               AND package.archived_at IS NULL
+             WHERE package_mapping.gym_location_id = schedule.gym_location_id
+               AND package_mapping.package_id = schedule.package_id
+               AND package_mapping.is_available = TRUE
+           )
+         )
          AND schedule.status = 'scheduled'
          AND schedule.deleted_at IS NULL
          AND schedule.starts_at > NOW()
@@ -839,18 +890,22 @@ const findAvailablePortalSchedulesByUserId = async (userId) => {
            membership.session_usage_started_at IS NULL
            OR schedule.starts_at >= membership.session_usage_started_at
          )
-         AND membership.usage_type = 'group_class'
+         AND membership.usage_type = CASE
+           WHEN schedule.type = 'group_class' THEN 'group_class'
+           ELSE 'personal_training'
+         END
          AND (
            schedule.package_id IS NULL
            OR EXISTS (
              SELECT 1
              FROM schedule_packages scheduled_package
              WHERE scheduled_package.id = schedule.package_id
-               AND scheduled_package.usage_type = 'group_class'
+               AND scheduled_package.usage_type = membership.usage_type
            )
          )
          AND (
-           (
+           schedule.type = 'personal_training'
+           OR (
              membership.membership_class_id IS NOT NULL
              AND membership.membership_class_id = schedule.class_id
            )
@@ -863,7 +918,8 @@ const findAvailablePortalSchedulesByUserId = async (userId) => {
            )
          )
          AND NOT (
-           LOWER(COALESCE(customer.gender, '')) <> 'female'
+           schedule.type = 'group_class'
+           AND LOWER(COALESCE(customer.gender, '')) <> 'female'
            AND EXISTS (
              SELECT 1
              FROM schedule_classes restricted_class
@@ -881,10 +937,24 @@ const findAvailablePortalSchedulesByUserId = async (userId) => {
            OR COALESCE(booked.booked_sessions, 0)
              < membership.remaining_sessions
          )
+         AND schedule.capacity > (
+           SELECT COUNT(DISTINCT participant.customer_id)
+           FROM (
+             SELECT booked_member.customer_id
+             FROM schedule_members booked_member
+             WHERE booked_member.schedule_id = schedule.id
+               AND booked_member.removed_at IS NULL
+             UNION
+             SELECT booked_schedule.customer_id
+             FROM schedules booked_schedule
+             WHERE booked_schedule.id = schedule.id
+               AND booked_schedule.customer_id IS NOT NULL
+           ) participant
+         )
          AND NOT (
            (
              schedule.type = 'personal_training'
-             AND schedule.customer_id = customer.id
+             AND schedule.customer_id IS NOT DISTINCT FROM customer.id
            )
            OR EXISTS (
              SELECT 1
@@ -917,16 +987,37 @@ const findAvailablePortalSchedulesByUserId = async (userId) => {
          )
      )
      SELECT schedule.id,
-       COALESCE(schedule_class.name, 'Group class') AS title,
+     CASE
+       WHEN schedule.type = 'group_class'
+         THEN COALESCE(schedule_class.name, 'Group class')
+       ELSE COALESCE(schedule_package.name, 'Personal training')
+     END AS title,
        schedule.type,
        schedule.starts_at AS "startsAt",
        schedule.ends_at AS "endsAt",
-       COALESCE(trainer.name, schedule.trainer_name) AS "trainerName",
+     schedule.capacity,
+     schedule.capacity - (
+       SELECT COUNT(DISTINCT participant.customer_id)
+       FROM (
+         SELECT booked_member.customer_id
+         FROM schedule_members booked_member
+         WHERE booked_member.schedule_id = schedule.id
+           AND booked_member.removed_at IS NULL
+         UNION
+         SELECT booked_schedule.customer_id
+         FROM schedules booked_schedule
+         WHERE booked_schedule.id = schedule.id
+           AND booked_schedule.customer_id IS NOT NULL
+       ) participant
+     )::int AS "availableSlots",
+     COALESCE(trainer.name, schedule.trainer_name) AS "trainerName",
        COALESCE(schedule_location.name, schedule.location, gym_location.name) AS location
      FROM candidate_schedules candidate
      JOIN schedules schedule ON schedule.id = candidate.id
      LEFT JOIN schedule_classes schedule_class
        ON schedule_class.id = schedule.class_id
+     LEFT JOIN schedule_packages schedule_package
+       ON schedule_package.id = schedule.package_id
      LEFT JOIN schedule_trainers trainer
        ON trainer.id = schedule.trainer_id
      LEFT JOIN schedule_locations schedule_location
@@ -998,11 +1089,36 @@ const bookPortalSchedule = async (userId, scheduleId) => {
          schedule.gym_location_id AS "locationId",
          schedule.class_id AS "classId",
          schedule.package_id AS "packageId",
+         schedule.capacity,
+         EXISTS (
+           SELECT 1
+           FROM gym_location_classes class_mapping
+           WHERE class_mapping.gym_location_id = schedule.gym_location_id
+             AND class_mapping.class_id = schedule.class_id
+             AND class_mapping.is_available = TRUE
+         ) AS "classAvailable",
+         EXISTS (
+           SELECT 1
+           FROM gym_location_packages package_mapping
+           WHERE package_mapping.gym_location_id = schedule.gym_location_id
+             AND package_mapping.package_id = schedule.package_id
+             AND package_mapping.is_available = TRUE
+         ) AS "packageAvailable",
          schedule.starts_at AS "startsAt",
          schedule.ends_at AS "endsAt",
          schedule_class.name AS "className",
          schedule_package.usage_type AS "packageType"
        FROM schedules schedule
+       JOIN users slot_creator
+         ON slot_creator.id = schedule.created_by
+         AND slot_creator.role = 'spv'
+         AND slot_creator.gym_location_id = schedule.gym_location_id
+         AND slot_creator.is_active = TRUE
+       JOIN schedule_trainers slot_trainer
+         ON slot_trainer.id = schedule.trainer_id
+         AND slot_trainer.gym_location_id = schedule.gym_location_id
+         AND slot_trainer.is_active = TRUE
+         AND slot_trainer.archived_at IS NULL
        LEFT JOIN schedule_classes schedule_class
          ON schedule_class.id = schedule.class_id
        LEFT JOIN schedule_packages schedule_package
@@ -1017,10 +1133,12 @@ const bookPortalSchedule = async (userId, scheduleId) => {
     }
     const schedule = scheduleResult.rows[0];
     if (
-      schedule.type !== 'group_class'
+      !['group_class', 'personal_training'].includes(schedule.type)
       || schedule.status !== 'scheduled'
       || schedule.deletedAt
       || new Date(schedule.startsAt) <= new Date()
+      || (schedule.type === 'group_class' && !schedule.classAvailable)
+      || (schedule.packageId != null && !schedule.packageAvailable)
     ) {
       await client.query('ROLLBACK');
       return { unavailable: true };
@@ -1033,7 +1151,7 @@ const bookPortalSchedule = async (userId, scheduleId) => {
     const scheduleDate = scheduleDateResult.rows[0].schedule_date;
     const membership = membershipResult.rows.find((candidate) => (
       candidate.locationId === schedule.locationId
-      && candidate.usageType === 'group_class'
+      && candidate.usageType === schedule.type
       && (
         candidate.membershipStart == null
         || candidate.membershipStart <= scheduleDate
@@ -1045,7 +1163,8 @@ const bookPortalSchedule = async (userId, scheduleId) => {
           >= new Date(candidate.sessionUsageStartedAt)
       )
       && (
-        (
+        schedule.type === 'personal_training'
+        || (
           schedule.classId != null
           && (
             candidate.classId == null
@@ -1061,10 +1180,11 @@ const bookPortalSchedule = async (userId, scheduleId) => {
       )
       && (
         schedule.packageId == null
-        || schedule.packageType === 'group_class'
+        || schedule.packageType === schedule.type
       )
       && !(
-        String(customer.gender || '').toLowerCase() !== 'female'
+        schedule.type === 'group_class'
+        && String(customer.gender || '').toLowerCase() !== 'female'
         && /\bwom[ae]n[-\s]+only\b/i.test(schedule.className || '')
       )
     ));
@@ -1075,10 +1195,15 @@ const bookPortalSchedule = async (userId, scheduleId) => {
 
     const alreadyBooked = await client.query(
       `SELECT 1
-       FROM schedule_members
-       WHERE schedule_id = $1
-         AND customer_id = $2
-         AND removed_at IS NULL`,
+       FROM schedules schedule
+       WHERE schedule.id = $1 AND schedule.customer_id = $2
+       UNION ALL
+       SELECT 1
+       FROM schedule_members schedule_member
+       WHERE schedule_member.schedule_id = $1
+         AND schedule_member.customer_id = $2
+         AND schedule_member.removed_at IS NULL
+       LIMIT 1`,
       [scheduleId, customer.id],
     );
     if (alreadyBooked.rowCount) {
@@ -1114,6 +1239,26 @@ const bookPortalSchedule = async (userId, scheduleId) => {
       return { timeConflict: true };
     }
 
+    const capacityResult = await client.query(
+      `SELECT COUNT(DISTINCT participant.customer_id)::int AS count
+       FROM (
+         SELECT schedule_member.customer_id
+         FROM schedule_members schedule_member
+         WHERE schedule_member.schedule_id = $1
+           AND schedule_member.removed_at IS NULL
+         UNION
+         SELECT schedule.customer_id
+         FROM schedules schedule
+         WHERE schedule.id = $1
+           AND schedule.customer_id IS NOT NULL
+       ) participant`,
+      [scheduleId],
+    );
+    if (capacityResult.rows[0].count >= schedule.capacity) {
+      await client.query('ROLLBACK');
+      return { capacityExceeded: true };
+    }
+
     const remainingSessions = await getRemainingSessionsForMembership(
       client,
       membership.membershipId,
@@ -1124,12 +1269,14 @@ const bookPortalSchedule = async (userId, scheduleId) => {
          FROM schedules schedule
          JOIN customer_memberships membership_start
            ON membership_start.id = $3
+         JOIN schedule_packages membership_package
+           ON membership_package.id = membership_start.membership_package_id
          WHERE schedule.status = 'scheduled'
            AND schedule.deleted_at IS NULL
            AND schedule.starts_at > NOW()
            AND schedule.id <> $4
            AND schedule.gym_location_id = $1
-           AND schedule.type = 'group_class'
+           AND schedule.type = membership_package.usage_type
            AND (
              membership_start.membership_start IS NULL
              OR membership_start.membership_start
@@ -1143,7 +1290,8 @@ const bookPortalSchedule = async (userId, scheduleId) => {
                >= membership_start.session_usage_started_at
            )
            AND (
-             membership_start.membership_class_id IS NULL
+             schedule.type = 'personal_training'
+             OR membership_start.membership_class_id IS NULL
              OR membership_start.membership_class_id = schedule.class_id
            )
            AND (
@@ -1152,11 +1300,12 @@ const bookPortalSchedule = async (userId, scheduleId) => {
                SELECT 1
                FROM schedule_packages scheduled_package
                WHERE scheduled_package.id = schedule.package_id
-                 AND scheduled_package.usage_type = 'group_class'
+                 AND scheduled_package.usage_type = membership_package.usage_type
              )
            )
            AND (
-             EXISTS (
+             schedule.customer_id = $2
+             OR EXISTS (
                SELECT 1
                FROM schedule_members schedule_member
                WHERE schedule_member.schedule_id = schedule.id
@@ -1222,7 +1371,7 @@ const cancelPortalSchedule = async (userId, scheduleId) => {
          AND schedule_member.schedule_id = $1
          AND schedule_member.customer_id = $2
          AND schedule_member.removed_at IS NULL
-         AND schedule.type = 'group_class'
+         AND schedule.type IN ('group_class', 'personal_training')
          AND schedule.status = 'scheduled'
          AND schedule.deleted_at IS NULL
          AND schedule.starts_at > NOW()
@@ -1234,7 +1383,7 @@ const cancelPortalSchedule = async (userId, scheduleId) => {
        SET customer_id = NULL, updated_at = NOW()
        WHERE id = $1
          AND customer_id = $2
-         AND type = 'group_class'
+         AND type IN ('group_class', 'personal_training')
          AND status = 'scheduled'
          AND deleted_at IS NULL
          AND starts_at > NOW()

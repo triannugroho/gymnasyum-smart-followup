@@ -15,7 +15,11 @@ const createScheduleMaster = async (req, res, next) => {
     const result = await ScheduleMasterRepositories.createMaster(
       req.validated.resource,
       req.validated,
+      req.validated.gym_location_id,
     );
+    if (result.invalidLocation) {
+      return response.error(res, 'Trainer branch must be active and selected.', 400);
+    }
     if (result.duplicate) {
       return response.error(res, 'Schedule master name already exists.', 409);
     }

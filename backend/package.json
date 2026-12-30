@@ -27,7 +27,7 @@
     "reset:admin-mappings:local": "node src/seeds/seed-local-admin-mapping-fixtures.js --reset",
     "seed:admin": "node src/seeds/create-admin.js",
     "seed:demo": "node src/seeds/seed-demo-data.js",
-    "seed:demo:local": "npm run seed:customer-portal:local && npm run seed:demo && npm run seed:customer-portal-schedules:local",
+    "seed:demo:local": "npm run seed:customer-portal:local && npm run seed:membership-trainers:local && npm run seed:demo && npm run seed:customer-portal-schedules:local",
     "reset:demo": "node src/seeds/reset-demo-data.js"
   },
   "keywords": [],

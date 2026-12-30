@@ -17,6 +17,10 @@ const selectSchedule = `
     package_category.usage_type AS "packageType",
     schedule.trainer_id AS "trainerId",
     COALESCE(trainer.name, schedule.trainer_name) AS "trainerName",
+    trainer.gym_location_id AS "trainerLocationId",
+    trainer_location.name AS "trainerLocationName",
+    schedule.capacity,
+    COUNT(DISTINCT schedule_member.id)::int AS "bookedCount",
     schedule.location_id AS "locationId",
     COALESCE(location.name, schedule.location) AS location,
     schedule.starts_at AS "startsAt",
@@ -40,6 +44,8 @@ const selectSchedule = `
     ON package_category.id = schedule.package_id
   LEFT JOIN schedule_trainers trainer
     ON trainer.id = schedule.trainer_id
+  LEFT JOIN gym_locations trainer_location
+    ON trainer_location.id = trainer.gym_location_id
   LEFT JOIN schedule_locations location
     ON location.id = schedule.location_id
   LEFT JOIN schedule_members schedule_member
@@ -51,8 +57,8 @@ const selectSchedule = `
 
 const groupBySchedule = `
   GROUP BY schedule.id, training_customer.name, class_category.name,
-    package_category.name, package_category.usage_type,
-    trainer.name, location.name
+    package_category.name, package_category.usage_type, trainer.id,
+    trainer.name, trainer_location.name, location.name
 `;
 
 const findAll = async ({ upcoming = false, locationId }) => {
@@ -495,6 +501,9 @@ const getMasterRecord = async (
   const activeCondition = table === 'schedule_trainers' && !allowInactiveTrainer
     ? 'AND master.is_active = TRUE'
     : '';
+  const branchOwnerCondition = table === 'schedule_trainers'
+    ? 'AND master.gym_location_id = $2'
+    : '';
   const result = await client.query(
     `SELECT master.${columns.replaceAll(', ', ', master.')}
      FROM ${table} master
@@ -503,10 +512,40 @@ const getMasterRecord = async (
        AND mapping.gym_location_id = $2
        AND mapping.is_available = TRUE
      WHERE master.id = $1 AND master.archived_at IS NULL ${activeCondition}
+       ${branchOwnerCondition}
      FOR SHARE OF mapping, master`,
     [id, locationId],
   );
   return result.rows[0] || null;
+};
+
+const validateTrainerAvailability = async (
+  client,
+  trainerId,
+  startsAt,
+  endsAt,
+  excludedScheduleId = null,
+) => {
+  if (!trainerId) return { trainerConflict: false };
+  await client.query(
+    `SELECT pg_advisory_xact_lock(
+       pg_catalog.hashtextextended($1::text, 0)
+     )`,
+    [trainerId],
+  );
+  const conflict = await client.query(
+    `SELECT 1
+     FROM schedules occupied
+     WHERE occupied.trainer_id = $1
+       AND occupied.id IS DISTINCT FROM $4::uuid
+       AND occupied.status = 'scheduled'
+       AND occupied.deleted_at IS NULL
+       AND occupied.starts_at < $3::timestamptz
+       AND occupied.ends_at > $2::timestamptz
+     LIMIT 1`,
+    [trainerId, startsAt, endsAt, excludedScheduleId],
+  );
+  return { trainerConflict: conflict.rowCount > 0 };
 };
 
 const getScheduleMasterRecords = async (
@@ -543,7 +582,8 @@ const getScheduleMasterRecords = async (
   if (
     (data.class_id && !classCategory)
     || (data.package_id && !packageCategory)
-    || (data.trainer_id && !trainer)
+    || !data.trainer_id
+    || !trainer
     || (data.location_id && !location)
   ) {
     return { invalidMaster: true };
@@ -600,6 +640,22 @@ const create = async (data, createdBy, locationId) => {
       await client.query('ROLLBACK');
       return { invalidCategory: true };
     }
+    const trainerConflict = await validateTrainerAvailability(
+      client,
+      data.trainer_id,
+      data.starts_at,
+      data.ends_at,
+    );
+    if (trainerConflict.trainerConflict) {
+      await client.query('ROLLBACK');
+      return trainerConflict;
+    }
+    const capacity = data.capacity
+      ?? (data.type === 'group_class' ? 12 : 1);
+    if (participantIds.length > capacity) {
+      await client.query('ROLLBACK');
+      return { capacityExceeded: true };
+    }
     const scheduleLimitResult = await validateMemberScheduleLimits(
       client,
       participantIds,
@@ -625,9 +681,9 @@ const create = async (data, createdBy, locationId) => {
     const result = await client.query(
       `INSERT INTO schedules
          (title, description, type, customer_id, trainer_name, location,
-          starts_at, ends_at, reminder_2h_enabled, created_by,
+          starts_at, ends_at, capacity, reminder_2h_enabled, created_by,
           class_id, package_id, trainer_id, location_id, gym_location_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
        RETURNING id`,
       [
         title,
@@ -638,6 +694,7 @@ const create = async (data, createdBy, locationId) => {
         locationName,
         data.starts_at,
         data.ends_at,
+        capacity,
         data.reminder_2h_enabled || false,
         createdBy,
         data.class_id || null,
@@ -672,6 +729,7 @@ const update = async (id, data, locationId) => {
     const existingResult = await client.query(
       `SELECT id, type, customer_id AS "customerId",
          title, description, trainer_name, location, starts_at, ends_at, status,
+         capacity,
          reminder_2h_enabled, class_id AS "classId", package_id AS "packageId",
          trainer_id AS "trainerId", location_id AS "locationId"
        FROM schedules
@@ -727,6 +785,24 @@ const update = async (id, data, locationId) => {
     if (!validateScheduleCategories(data.type, masterRecords)) {
       await client.query('ROLLBACK');
       return { invalidCategory: true };
+    }
+    const trainerConflict = await validateTrainerAvailability(
+      client,
+      masterData.trainer_id,
+      data.starts_at,
+      data.ends_at,
+      id,
+    );
+    if (trainerConflict.trainerConflict) {
+      await client.query('ROLLBACK');
+      return trainerConflict;
+    }
+    const capacity = Object.hasOwn(data, 'capacity')
+      ? data.capacity
+      : existing.capacity;
+    if (participantIds.length > capacity) {
+      await client.query('ROLLBACK');
+      return { capacityExceeded: true };
     }
     if (!(await validateMemberships(
       client,
@@ -794,10 +870,10 @@ const update = async (id, data, locationId) => {
       `UPDATE schedules
        SET title = $1, description = $2, type = $3, customer_id = $4,
            trainer_name = $5, location = $6, starts_at = $7, ends_at = $8,
-           reminder_2h_enabled = $9, class_id = $10,
-           package_id = $11, trainer_id = $12, location_id = $13,
+           capacity = $9, reminder_2h_enabled = $10, class_id = $11,
+           package_id = $12, trainer_id = $13, location_id = $14,
            updated_at = NOW()
-       WHERE id = $14 AND gym_location_id = $15`,
+       WHERE id = $15 AND gym_location_id = $16`,
       [
         title,
         description,
@@ -807,6 +883,7 @@ const update = async (id, data, locationId) => {
         locationName,
         data.starts_at,
         data.ends_at,
+        capacity,
         Object.hasOwn(data, 'reminder_2h_enabled')
           ? Boolean(data.reminder_2h_enabled)
           : existing.reminder_2h_enabled,
@@ -832,6 +909,7 @@ const update = async (id, data, locationId) => {
       || existing.classId !== (masterData.class_id || null)
       || existing.packageId !== (masterData.package_id || null)
       || existing.trainerId !== (masterData.trainer_id || null)
+      || existing.capacity !== capacity
       || existing.locationId !== (masterData.location_id || null)
       || existing.trainer_name !== trainerName
       || existing.location !== locationName

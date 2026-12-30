@@ -40,22 +40,30 @@ const findAll = async (locationId) => {
         ? `master.id, master.name, master.usage_type AS "usageType",
           master.session_quota AS "sessionQuota"`
         : resource === 'trainers'
-          ? 'master.id, master.name, master.is_active AS "isActive"'
+          ? `master.id, master.name, master.is_active AS "isActive",
+             master.gym_location_id AS "gymLocationId",
+             location.name AS "gymLocationName"`
           : 'master.id, master.name';
       const locationMapping = {
         classes: ['gym_location_classes', 'class_id'],
         packages: ['gym_location_packages', 'package_id'],
         trainers: ['gym_location_trainers', 'trainer_id'],
       }[resource];
+      const trainerLocationJoin = resource === 'trainers'
+        ? `JOIN gym_locations location
+               ON location.id = master.gym_location_id`
+        : '';
       const result = await pool.query(
         locationMapping
           ? `SELECT ${columns}
-             FROM ${table} master
+               FROM ${table} master
+               ${trainerLocationJoin}
              JOIN ${locationMapping[0]} mapping
                ON mapping.${locationMapping[1]} = master.id
                AND mapping.gym_location_id = $1
                AND mapping.is_available = TRUE
                WHERE master.archived_at IS NULL
+                 ${resource === 'trainers' ? 'AND master.gym_location_id = $1' : ''}
                  ${resource === 'trainers' ? 'AND master.is_active = TRUE' : ''}
              ORDER BY master.name`
           : `SELECT ${columns}
@@ -76,13 +84,61 @@ const masterColumns = (resource) => {
   return config;
 };
 
-const createMaster = async (resource, data) => {
+const createMaster = async (resource, data, locationId) => {
   const config = masterColumns(resource);
   const fields = config.fields.filter((field) => Object.hasOwn(data, field));
   const values = fields.map((field) => data[field]);
   const placeholders = values.map((value, index) => `$${index + 1}`);
 
   try {
+    if (resource === 'trainers') {
+      if (!locationId || data.gym_location_id !== locationId) {
+        return { invalidLocation: true };
+      }
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const location = await client.query(
+          `SELECT id
+           FROM gym_locations
+           WHERE id = $1 AND status = 'active'
+           FOR SHARE`,
+          [locationId],
+        );
+        if (!location.rowCount) {
+          await client.query('ROLLBACK');
+          return { invalidLocation: true };
+        }
+        const trainer = await client.query(
+          `INSERT INTO schedule_trainers (
+             ${fields.join(', ')}, gym_location_id
+           )
+           VALUES (${placeholders.join(', ')}, $${values.length + 1})
+           RETURNING ${config.returning}`,
+          [...values, locationId],
+        );
+        await client.query(
+          `INSERT INTO gym_location_trainers
+             (gym_location_id, trainer_id, is_available)
+           VALUES ($1, $2, TRUE)`,
+          [locationId, trainer.rows[0].id],
+        );
+        await client.query('COMMIT');
+        return {
+          master: {
+            ...trainer.rows[0],
+            gymLocationId: locationId,
+            isAvailable: true,
+          },
+        };
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
+
     const result = await pool.query(
       `INSERT INTO ${config.table} (${fields.join(', ')})
        VALUES (${placeholders.join(', ')})

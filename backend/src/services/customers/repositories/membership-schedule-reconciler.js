@@ -235,7 +235,238 @@ const reconcileFutureBookingsForMembership = async (
   return bookingIds.length;
 };
 
+const allocateFutureBookingsForMembership = async (
+  client,
+  {
+    customerId,
+    locationId,
+    packageType,
+    membershipClassId,
+    membershipStart,
+    membershipEnd,
+    sessionUsageStartedAt,
+    gender,
+    remainingSessions,
+  },
+) => {
+  const maximumAutomaticBookings = remainingSessions == null
+    ? 12
+    : Math.max(0, Number(remainingSessions));
+  if (!maximumAutomaticBookings) return 0;
+
+  const candidateResult = await client.query(
+    `SELECT schedule.id
+     FROM schedules schedule
+     JOIN users creator
+       ON creator.id = schedule.created_by
+       AND creator.role = 'spv'
+       AND creator.gym_location_id = schedule.gym_location_id
+       AND creator.is_active = TRUE
+     JOIN schedule_trainers trainer
+       ON trainer.id = schedule.trainer_id
+       AND trainer.gym_location_id = schedule.gym_location_id
+       AND trainer.is_active = TRUE
+       AND trainer.archived_at IS NULL
+     LEFT JOIN schedule_packages scheduled_package
+       ON scheduled_package.id = schedule.package_id
+     LEFT JOIN schedule_classes class
+       ON class.id = schedule.class_id
+     WHERE schedule.gym_location_id = $2
+       AND schedule.type = $3
+       AND schedule.status = 'scheduled'
+       AND schedule.deleted_at IS NULL
+       AND schedule.starts_at > NOW()
+       AND (
+         $4::date IS NULL
+         OR (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date >= $4
+       )
+       AND (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date <= $5
+       AND (
+         $6::timestamptz IS NULL
+         OR schedule.starts_at >= $6
+       )
+       AND (
+         schedule.package_id IS NULL
+         OR (
+           scheduled_package.usage_type = $3
+           AND scheduled_package.archived_at IS NULL
+           AND EXISTS (
+             SELECT 1
+             FROM gym_location_packages package_mapping
+             WHERE package_mapping.gym_location_id = schedule.gym_location_id
+               AND package_mapping.package_id = schedule.package_id
+               AND package_mapping.is_available = TRUE
+           )
+         )
+       )
+       AND (
+         $3 <> 'group_class'
+         OR EXISTS (
+           SELECT 1
+           FROM gym_location_classes class_mapping
+           WHERE class_mapping.gym_location_id = schedule.gym_location_id
+             AND class_mapping.class_id = schedule.class_id
+             AND class_mapping.is_available = TRUE
+         )
+       )
+       AND (
+         $3 <> 'group_class'
+         OR (
+           ($7::uuid IS NOT NULL AND schedule.class_id = $7)
+           OR ($7::uuid IS NULL AND schedule.class_id IS NOT NULL)
+         )
+       )
+       AND (
+         $3 <> 'group_class'
+         OR LOWER(COALESCE($8, '')) = 'female'
+         OR (
+           LOWER(COALESCE(class.name, '')) NOT LIKE '%women only%'
+           AND LOWER(COALESCE(class.name, '')) NOT LIKE '%woman only%'
+           AND LOWER(COALESCE(class.name, '')) NOT LIKE '%women-only%'
+           AND LOWER(COALESCE(class.name, '')) NOT LIKE '%woman-only%'
+         )
+       )
+       AND schedule.capacity > (
+         SELECT COUNT(DISTINCT participant.customer_id)
+         FROM (
+           SELECT schedule_member.customer_id
+           FROM schedule_members schedule_member
+           WHERE schedule_member.schedule_id = schedule.id
+             AND schedule_member.removed_at IS NULL
+           UNION
+           SELECT assigned_schedule.customer_id
+           FROM schedules assigned_schedule
+           WHERE assigned_schedule.id = schedule.id
+             AND assigned_schedule.customer_id IS NOT NULL
+         ) participant
+       )
+       AND schedule.customer_id IS DISTINCT FROM $1
+       AND NOT EXISTS (
+           SELECT 1
+           FROM schedule_members own_booking
+           WHERE own_booking.schedule_id = schedule.id
+             AND own_booking.customer_id = $1
+             AND own_booking.removed_at IS NULL
+       )
+       AND NOT EXISTS (
+         SELECT 1
+         FROM schedules booked_schedule
+         WHERE booked_schedule.status = 'scheduled'
+           AND booked_schedule.deleted_at IS NULL
+           AND booked_schedule.starts_at > NOW()
+           AND booked_schedule.starts_at < schedule.ends_at
+           AND booked_schedule.ends_at > schedule.starts_at
+           AND (
+             booked_schedule.customer_id = $1
+             OR EXISTS (
+               SELECT 1
+               FROM schedule_members own_booking
+               WHERE own_booking.schedule_id = booked_schedule.id
+                 AND own_booking.customer_id = $1
+                 AND own_booking.removed_at IS NULL
+             )
+           )
+       )
+       AND NOT EXISTS (
+         SELECT 1
+         FROM schedules same_day_schedule
+         WHERE same_day_schedule.status = 'scheduled'
+           AND same_day_schedule.deleted_at IS NULL
+           AND (same_day_schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
+             = (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
+           AND (
+             same_day_schedule.customer_id = $1
+             OR EXISTS (
+               SELECT 1
+               FROM schedule_members own_booking
+               WHERE own_booking.schedule_id = same_day_schedule.id
+                 AND own_booking.customer_id = $1
+                 AND own_booking.removed_at IS NULL
+             )
+           )
+       )
+       AND NOT EXISTS (
+         SELECT 1
+         FROM schedules trainer_conflict
+         WHERE trainer_conflict.trainer_id = schedule.trainer_id
+           AND trainer_conflict.id <> schedule.id
+           AND trainer_conflict.status = 'scheduled'
+           AND trainer_conflict.deleted_at IS NULL
+           AND trainer_conflict.starts_at < schedule.ends_at
+           AND trainer_conflict.ends_at > schedule.starts_at
+       )
+     ORDER BY schedule.starts_at, schedule.id
+     FOR UPDATE OF schedule`,
+    [
+      customerId,
+      locationId,
+      packageType,
+      membershipStart,
+      membershipEnd,
+      sessionUsageStartedAt,
+      membershipClassId,
+      gender,
+    ],
+  );
+  const existingResult = await client.query(
+    `SELECT COUNT(DISTINCT schedule.id)::int AS count
+     FROM schedules schedule
+     WHERE schedule.gym_location_id = $2
+       AND schedule.status = 'scheduled'
+       AND schedule.deleted_at IS NULL
+       AND schedule.starts_at > NOW()
+       AND schedule.type = $3
+       AND (
+         schedule.package_id IS NULL
+         OR EXISTS (
+           SELECT 1
+           FROM schedule_packages scheduled_package
+           WHERE scheduled_package.id = schedule.package_id
+             AND scheduled_package.usage_type = $3
+         )
+       )
+       AND (
+         schedule.customer_id = $1
+         OR EXISTS (
+           SELECT 1
+           FROM schedule_members schedule_member
+           WHERE schedule_member.schedule_id = schedule.id
+             AND schedule_member.customer_id = $1
+             AND schedule_member.removed_at IS NULL
+         )
+       )`,
+    [customerId, locationId, packageType],
+  );
+  let allocated = 0;
+  const existingCount = Number(existingResult.rows[0].count);
+  for (const candidate of candidateResult.rows) {
+    if (existingCount + allocated >= maximumAutomaticBookings) break;
+    const insertResult = await client.query(
+      `INSERT INTO schedule_members (schedule_id, customer_id)
+       VALUES ($1, $2)
+       ON CONFLICT (schedule_id, customer_id) WHERE removed_at IS NULL
+       DO NOTHING
+       RETURNING schedule_id`,
+      [candidate.id, customerId],
+    );
+    if (!insertResult.rowCount) continue;
+    await ReminderSchedulerService.reconcileScheduleReminders(
+      client,
+      candidate.id,
+    );
+    allocated += 1;
+  }
+
+  if (existingCount + allocated < maximumAutomaticBookings) {
+    throw new Error(
+      `Only ${existingCount + allocated} of ${maximumAutomaticBookings} membership sessions could be allocated from SPV schedules.`,
+    );
+  }
+  return allocated;
+};
+
 export {
+  allocateFutureBookingsForMembership,
   getRemainingSessionsForMembership,
   reconcileFutureBookingsForMembership,
 };

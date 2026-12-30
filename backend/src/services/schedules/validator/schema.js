@@ -14,6 +14,7 @@ const scheduleFields = {
   package_id: uuid.allow(null),
   trainer_id: uuid.allow(null),
   location_id: uuid.allow(null),
+  capacity: Joi.number().integer().min(1).max(100),
   starts_at: Joi.date().iso(),
   ends_at: Joi.date().iso(),
   reminder_2h_enabled: Joi.boolean(),
@@ -74,15 +75,22 @@ export const listSchedulesSchema = Joi.object({
 export const createScheduleSchema = Joi.object({
   ...scheduleFields,
   type: scheduleFields.type.required(),
+  trainer_id: uuid.required(),
   starts_at: scheduleFields.starts_at.required(),
   ends_at: scheduleFields.ends_at.required(),
+  capacity: Joi.number().integer().min(1).max(100)
+    .default(12)
+    .when('type', {
+      is: 'personal_training',
+      then: Joi.number().integer().min(1).max(100).default(1),
+    }),
 })
   .custom(validateSchedule)
   .messages(scheduleMessages);
 
 export const updateScheduleSchema = Joi.object(scheduleFields)
   .fork(
-    ['type', 'starts_at', 'ends_at'],
+    ['type', 'trainer_id', 'starts_at', 'ends_at'],
     (schema) => schema.required(),
   )
   .custom((value, helpers) => validateSchedule(value, helpers, true))

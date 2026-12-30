@@ -122,6 +122,21 @@ test('schedule booking rejects invalid membership and non-customer roles', async
   );
 });
 
+test('schedule booking rejects full SPV slots', async () => {
+  const service = createCustomerPortalService({
+    repository: createRepository({
+      bookPortalSchedule: async () => ({ capacityExceeded: true }),
+    }),
+  });
+
+  await assert.rejects(
+    service.bookSchedule(customerUser, 'schedule-1'),
+    (error) => error instanceof CustomerPortalError
+      && error.statusCode === 409
+      && /Kapasitas jadwal/.test(error.message),
+  );
+});
+
 test('customer can cancel their own upcoming class schedule', async () => {
   let received;
   const service = createCustomerPortalService({
