@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Activity, CalendarDays, IdCard } from 'lucide-react';
 import {
-  bookCustomerPortalSchedule,
   cancelCustomerPortalMembershipRequest,
   cancelCustomerPortalSchedule,
   createCustomerPortalMembershipRequest,
-  getAvailableCustomerPortalSchedules,
   getActiveGymLocations,
   getCustomerPortalDashboard,
   getCustomerPortalMembershipOptions,
@@ -26,9 +24,6 @@ function CustomerDashboard() {
   const [memberships, setMemberships] = useState([]);
   const [schedules, setSchedules] = useState([]);
   const [schedulePage, setSchedulePage] = useState(0);
-  const [availableSchedules, setAvailableSchedules] = useState([]);
-  const [isBookingPickerOpen, setIsBookingPickerOpen] = useState(false);
-  const [isLoadingAvailableSchedules, setIsLoadingAvailableSchedules] = useState(false);
   const [scheduleActionError, setScheduleActionError] = useState('');
   const [scheduleActionMessage, setScheduleActionMessage] = useState('');
   const [updatingScheduleId, setUpdatingScheduleId] = useState('');
@@ -53,7 +48,6 @@ function CustomerDashboard() {
   const [isCancellingRequest, setIsCancellingRequest] = useState(false);
   const [requestError, setRequestError] = useState('');
   const [requestMessage, setRequestMessage] = useState('');
-  const [selectedBookingMemberships, setSelectedBookingMemberships] = useState({});
   const hasPendingRequest = dashboard?.membershipRequest?.status === 'pending';
   const schedulePageCount = Math.ceil(schedules.length / schedulePageSize);
   const activeSchedulePage = Math.min(
@@ -274,53 +268,6 @@ function CustomerDashboard() {
     setSchedules(scheduleResult.schedules || []);
   };
 
-  const handleOpenBookingPicker = async () => {
-    setIsBookingPickerOpen(true);
-    setIsLoadingAvailableSchedules(true);
-    setScheduleActionError('');
-    try {
-      const data = await getAvailableCustomerPortalSchedules();
-      const schedulesResult = data.schedules || [];
-      setAvailableSchedules(schedulesResult);
-      setSelectedBookingMemberships((current) => {
-        const next = { ...current };
-        schedulesResult.forEach((schedule) => {
-          if (!schedule.eligibleMemberships?.some(
-            (membership) => membership.id === next[schedule.id],
-          )) {
-            next[schedule.id] = schedule.eligibleMemberships?.[0]?.id || '';
-          }
-        });
-        return next;
-      });
-    } catch (error) {
-      setScheduleActionError(error.message);
-    } finally {
-      setIsLoadingAvailableSchedules(false);
-    }
-  };
-
-  const handleBookSchedule = async (scheduleId) => {
-    const membershipId = selectedBookingMemberships[scheduleId];
-    if (!membershipId) {
-      setScheduleActionError(t('Pilih membership untuk jadwal ini.'));
-      return;
-    }
-    setUpdatingScheduleId(scheduleId);
-    setScheduleActionError('');
-    setScheduleActionMessage('');
-    try {
-      await bookCustomerPortalSchedule(scheduleId, membershipId);
-      setIsBookingPickerOpen(false);
-      setScheduleActionMessage(t('Jadwal kelas berhasil diambil.'));
-      await refreshPortalScheduleData();
-    } catch (error) {
-      setScheduleActionError(error.message);
-    } finally {
-      setUpdatingScheduleId('');
-    }
-  };
-
   const handleCancelSchedule = async (scheduleId) => {
     setUpdatingScheduleId(scheduleId);
     setScheduleActionError('');
@@ -340,10 +287,6 @@ function CustomerDashboard() {
     (membership) => membership.isCurrent
       && (membership.remainingSessions === null
         || membership.remainingSessions > 0),
-  );
-  const hasBookableMembership = activeMemberships.some(
-    (membership) => ['group_class', 'personal_training']
-      .includes(membership.usageType),
   );
   const membershipRequestStatus = dashboard?.membershipRequest?.status;
   const showMembershipRequestStatus = Boolean(
@@ -552,23 +495,13 @@ function CustomerDashboard() {
             <div className="customer-dashboard__section-heading">
               <h2 id="customer-schedules-title">{t('Jadwal kelas mendatang')}</h2>
               <p>{t('Jadwal mendatang untuk membership aktif Anda.')}</p>
-              {hasBookableMembership && (
-                <button
-                  className="customer-dashboard__primary-button customer-dashboard__schedule-book-button"
-                  type="button"
-                  onClick={handleOpenBookingPicker}
-                  disabled={Boolean(updatingScheduleId)}
-                >
-                  {t('Ambil Jadwal Kelas')}
-                </button>
-              )}
             </div>
             {scheduleActionMessage && (
               <p className="customer-dashboard__notice" role="status">
                 {scheduleActionMessage}
               </p>
             )}
-            {scheduleActionError && !isBookingPickerOpen && (
+            {scheduleActionError && (
               <p className="customer-dashboard__notice customer-dashboard__notice--error" role="alert">
                 {t(scheduleActionError)}
               </p>
@@ -662,102 +595,6 @@ function CustomerDashboard() {
 
         </div>
       )}
-      <Modal
-        open={isBookingPickerOpen}
-        title={t('Ambil Jadwal Kelas')}
-        onClose={() => setIsBookingPickerOpen(false)}
-        closeDisabled={Boolean(updatingScheduleId)}
-        size="medium"
-        className="customer-dashboard__booking-modal"
-        actions={(
-          <button
-            className="customer-dashboard__secondary-button"
-            type="button"
-            onClick={() => setIsBookingPickerOpen(false)}
-            disabled={Boolean(updatingScheduleId)}
-          >
-            {t('Tutup')}
-          </button>
-        )}
-      >
-        <div className="customer-dashboard__booking-picker">
-          <p>{t('Pilih jadwal kelas yang tersedia di cabang membership aktif Anda.')}</p>
-          {isLoadingAvailableSchedules && (
-            <p role="status">{t('Memuat jadwal kelas yang tersedia...')}</p>
-          )}
-          {scheduleActionError && (
-            <p className="customer-dashboard__notice customer-dashboard__notice--error" role="alert">
-              {t(scheduleActionError)}
-            </p>
-          )}
-          {!isLoadingAvailableSchedules && !scheduleActionError && (
-            availableSchedules.length ? (
-              <div className="customer-dashboard__available-schedules">
-                {availableSchedules.map((schedule) => (
-                  <article className="customer-dashboard__available-schedule" key={schedule.id}>
-                    <div>
-                      <strong>{schedule.title}</strong>
-                      {schedule.eligibleMemberships?.length === 1 && (
-                        <span className="customer-dashboard__membership-badge">
-                          {schedule.eligibleMemberships[0].packageName}
-                        </span>
-                      )}
-                      <span>{formatDateTime(schedule.startsAt)}</span>
-                      <span>{schedule.location || t('Belum ditentukan')}</span>
-                      <span>
-                        {t('Kuota tersedia: {{count}}', {
-                          count: formatNumber(schedule.availableSlots),
-                        })}
-                      </span>
-                      {schedule.eligibleMemberships?.length > 1 ? (
-                        <label className="customer-dashboard__booking-membership">
-                          <span>{t('Paket untuk jadwal ini')}</span>
-                          <select
-                            value={selectedBookingMemberships[schedule.id] || ''}
-                            onChange={(event) => setSelectedBookingMemberships(
-                              (current) => ({
-                                ...current,
-                                [schedule.id]: event.target.value,
-                              }),
-                            )}
-                          >
-                            {schedule.eligibleMemberships.map((membership) => (
-                              <option key={membership.id} value={membership.id}>
-                                {membership.packageName}
-                                {membership.remainingSessions !== null
-                                  ? ` · ${t('Sisa sesi')}: ${formatNumber(membership.remainingSessions)}`
-                                  : ''}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      ) : (
-                        <span>
-                          {schedule.eligibleMemberships?.[0]?.packageName}
-                        </span>
-                      )}
-                    </div>
-                    <button
-                      className="customer-dashboard__primary-button"
-                      type="button"
-                      onClick={() => handleBookSchedule(schedule.id)}
-                      disabled={Boolean(updatingScheduleId)}
-                    >
-                      {updatingScheduleId === schedule.id
-                        ? t('Mengambil jadwal...')
-                        : t('Ambil jadwal')}
-                    </button>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <p className="customer-dashboard__empty-state">
-                {t('Tidak ada jadwal kelas yang tersedia untuk membership aktif Anda.')}
-              </p>
-            )
-          )}
-        </div>
-      </Modal>
       <Modal
         open={isPickerOpen}
         title=        {membershipRequestMode === 'add'
