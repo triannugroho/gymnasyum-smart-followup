@@ -362,6 +362,8 @@ const createMembershipRequest = async ({
   trainerId,
   requestMode = 'add',
   membershipId = null,
+  targetClassId = null,
+  targetScheduleId = null,
 }) => {
   const client = await pool.connect();
   try {
@@ -379,28 +381,47 @@ const createMembershipRequest = async ({
     }
 
     const optionResult = await client.query(
-      `SELECT location.id, package.id AS package_id,
-         package.usage_type, trainer.id AS trainer_id
-       FROM gym_locations location
-       JOIN gym_location_packages package_mapping
-         ON package_mapping.gym_location_id = location.id
-         AND package_mapping.is_available = TRUE
-       JOIN schedule_packages package
-         ON package.id = package_mapping.package_id
-         AND package.archived_at IS NULL
-       JOIN gym_location_trainers trainer_mapping
-         ON trainer_mapping.gym_location_id = location.id
-         AND trainer_mapping.is_available = TRUE
-       JOIN schedule_trainers trainer
-         ON trainer.id = trainer_mapping.trainer_id
-         AND trainer.gym_location_id = location.id
-         AND trainer.is_active = TRUE
-         AND trainer.archived_at IS NULL
-       WHERE location.id = $1
-         AND location.status = 'active'
-         AND package.id = $2
-         AND trainer.id = $3`,
-      [locationId, packageId, trainerId],
+      targetClassId
+        ? `SELECT location.id, schedule.class_id AS package_id,
+             'group_class' AS usage_type, trainer.id AS trainer_id
+           FROM gym_locations location
+           JOIN schedules schedule
+             ON schedule.gym_location_id = location.id
+             AND schedule.id = $2
+             AND schedule.class_id = $3
+             AND schedule.status = 'scheduled'
+             AND schedule.deleted_at IS NULL
+           JOIN schedule_trainers trainer
+             ON trainer.id = $4
+             AND trainer.gym_location_id = location.id
+             AND trainer.is_active = TRUE
+             AND trainer.archived_at IS NULL
+           WHERE location.id = $1
+             AND location.status = 'active'`
+        : `SELECT location.id, package.id AS package_id,
+             package.usage_type, trainer.id AS trainer_id
+           FROM gym_locations location
+           JOIN gym_location_packages package_mapping
+             ON package_mapping.gym_location_id = location.id
+             AND package_mapping.is_available = TRUE
+           JOIN schedule_packages package
+             ON package.id = package_mapping.package_id
+             AND package.archived_at IS NULL
+           JOIN gym_location_trainers trainer_mapping
+             ON trainer_mapping.gym_location_id = location.id
+             AND trainer_mapping.is_available = TRUE
+           JOIN schedule_trainers trainer
+             ON trainer.id = trainer_mapping.trainer_id
+             AND trainer.gym_location_id = location.id
+             AND trainer.is_active = TRUE
+             AND trainer.archived_at IS NULL
+           WHERE location.id = $1
+             AND location.status = 'active'
+             AND package.id = $2
+             AND trainer.id = $3`,
+      targetClassId
+        ? [locationId, targetScheduleId, targetClassId, trainerId]
+        : [locationId, packageId, trainerId],
     );
     if (!optionResult.rowCount) {
       await client.query('ROLLBACK');
@@ -423,11 +444,11 @@ const createMembershipRequest = async ({
         await client.query('ROLLBACK');
         return { invalidOption: true };
       }
-      if (targetMembership.rows[0].packageId === packageId) {
+      if (!targetClassId && targetMembership.rows[0].packageId === packageId) {
         await client.query('ROLLBACK');
         return { duplicateActivePackage: true };
       }
-    } else {
+    } else if (!targetClassId) {
       const duplicateMemberships = await client.query(
         `SELECT membership.id
          FROM customer_memberships membership
@@ -460,12 +481,15 @@ const createMembershipRequest = async ({
     const requestResult = await client.query(
       `INSERT INTO customer_membership_requests
          (customer_id, gym_location_id, package_id, trainer_id,
-          request_mode, target_membership_id)
-       VALUES ($1, $2, $3, $4, $5, $6)
+          request_mode, target_membership_id, target_class_id,
+          target_schedule_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING id, customer_id AS "customerId",
          gym_location_id AS "locationId", package_id AS "packageId",
          trainer_id AS "trainerId", request_mode AS "requestMode",
          target_membership_id AS "targetMembershipId",
+         target_class_id AS "targetClassId",
+         target_schedule_id AS "targetScheduleId",
          status, created_at AS "createdAt"`,
       [
         customerResult.rows[0].id,
@@ -474,6 +498,8 @@ const createMembershipRequest = async ({
         trainerId,
         requestMode,
         requestMode === 'replace' ? membershipId : null,
+        targetClassId,
+        targetScheduleId,
       ],
     );
     await client.query('COMMIT');
@@ -497,17 +523,20 @@ const findPendingMembershipRequestsByLocationId = async (locationId) => {
     `SELECT request.id,
        customer.name AS "customerName",
        customer.phone,
-       package.name AS "packageName",
-       package.usage_type AS "usageType",
+       COALESCE(package.name, class.name) AS "packageName",
+       COALESCE(package.usage_type, 'group_class') AS "usageType",
        trainer.name AS "trainerName",
        trainer.specialization AS "trainerSpecialization",
        location.name AS "locationName",
        request.request_mode AS "requestMode",
        request.target_membership_id AS "targetMembershipId",
+       request.target_class_id AS "targetClassId",
+       request.target_schedule_id AS "targetScheduleId",
        request.created_at AS "createdAt"
      FROM customer_membership_requests request
      JOIN customers customer ON customer.id = request.customer_id
-     JOIN schedule_packages package ON package.id = request.package_id
+     LEFT JOIN schedule_packages package ON package.id = request.package_id
+     LEFT JOIN schedule_classes class ON class.id = request.target_class_id
      LEFT JOIN schedule_trainers trainer ON trainer.id = request.trainer_id
      JOIN gym_locations location ON location.id = request.gym_location_id
      WHERE request.gym_location_id = $1
@@ -535,6 +564,8 @@ const processMembershipRequest = async (
          request.trainer_id AS "trainerId",
          request.request_mode AS "requestMode",
          request.target_membership_id AS "targetMembershipId",
+         request.target_class_id AS "targetClassId",
+         request.target_schedule_id AS "targetScheduleId",
          request.status,
          customer.status AS "customerStatus",
          customer.gender
@@ -573,7 +604,33 @@ const processMembershipRequest = async (
     }
 
     const optionResult = await client.query(
-      `SELECT package.session_quota, package.usage_type
+      request.targetClassId
+        ? `SELECT schedule.class_id,
+             schedule.id AS "scheduleId",
+             schedule.trainer_id AS "trainerId",
+             package.id AS "packageId",
+             package.usage_type,
+             package.session_quota
+           FROM schedules schedule
+           JOIN gym_location_packages mapping
+             ON mapping.gym_location_id = schedule.gym_location_id
+             AND mapping.is_available = TRUE
+           JOIN schedule_packages package
+             ON package.id = mapping.package_id
+             AND package.archived_at IS NULL
+             AND package.usage_type = 'group_class'
+           WHERE schedule.gym_location_id = $1
+             AND schedule.id = $2
+             AND schedule.class_id = $3
+             AND schedule.trainer_id = $4
+             AND schedule.status = 'scheduled'
+             AND schedule.deleted_at IS NULL
+           ORDER BY
+             CASE WHEN package.session_quota = 1 THEN 0 ELSE 1 END,
+             package.name,
+             package.id
+           LIMIT 1`
+        : `SELECT package.session_quota, package.usage_type
        FROM gym_locations location
        JOIN gym_location_packages package_mapping
          ON package_mapping.gym_location_id = location.id
@@ -595,7 +652,14 @@ const processMembershipRequest = async (
          AND trainer.id = $3
        FOR SHARE OF location, package_mapping, package,
          trainer_mapping, trainer`,
-      [request.locationId, request.packageId, request.trainerId],
+      request.targetClassId
+        ? [
+          request.locationId,
+          request.targetScheduleId,
+          request.targetClassId,
+          request.trainerId,
+        ]
+        : [request.locationId, request.packageId, request.trainerId],
     );
     if (!optionResult.rowCount) {
       await client.query('ROLLBACK');
@@ -698,7 +762,7 @@ const processMembershipRequest = async (
          membership_end, session_quota, contact_permission, status,
          created_by, session_usage_started_at
        )
-       SELECT $1, $2, $3, NULL, $4, approval_date.start_date,
+       SELECT $1, $2, $3, $7, $4, approval_date.start_date,
          (approval_date.start_date + INTERVAL '1 year')::date,
          $5, FALSE, 'active', $6, approval_date.started_at
        FROM approval_date
@@ -709,10 +773,11 @@ const processMembershipRequest = async (
       [
         request.customerId,
         request.locationId,
-        request.packageId,
+        optionResult.rows[0].packageId || request.packageId,
         request.trainerId,
         optionResult.rows[0].session_quota,
         supervisorId,
+        request.targetClassId,
       ],
     );
 
@@ -726,7 +791,7 @@ const processMembershipRequest = async (
       locationId: request.locationId,
       membershipId: membership.id,
       packageType: optionResult.rows[0].usage_type,
-      membershipClassId: null,
+      membershipClassId: request.targetClassId,
       membershipStart: membership.membershipStart,
       membershipEnd: membership.membershipEnd,
       sessionUsageStartedAt: membership.sessionUsageStartedAt,
@@ -917,10 +982,12 @@ const findPortalDashboardByUserId = async (userId) => {
            'locationId', location.id,
            'locationName', location.name,
            'packageId', package.id,
-           'packageName', package.name,
-           'usageType', package.usage_type,
+           'packageName', COALESCE(package.name, class.name),
+           'usageType', COALESCE(package.usage_type, 'group_class'),
            'requestMode', request.request_mode,
            'targetMembershipId', request.target_membership_id,
+           'targetClassId', request.target_class_id,
+           'targetScheduleId', request.target_schedule_id,
            'trainerId', trainer.id,
            'trainerName', trainer.name,
            'trainerSpecialization', trainer.specialization
@@ -931,7 +998,8 @@ const findPortalDashboardByUserId = async (userId) => {
          )
          FROM customer_membership_requests request
          JOIN gym_locations location ON location.id = request.gym_location_id
-         JOIN schedule_packages package ON package.id = request.package_id
+         LEFT JOIN schedule_packages package ON package.id = request.package_id
+         LEFT JOIN schedule_classes class ON class.id = request.target_class_id
          LEFT JOIN schedule_trainers trainer ON trainer.id = request.trainer_id
          WHERE request.customer_id = linked_customer.id
            AND request.status IN ('pending', 'cancelled', 'approved', 'rejected')
@@ -944,17 +1012,20 @@ const findPortalDashboardByUserId = async (userId) => {
            'locationId', location.id,
            'locationName', location.name,
            'packageId', package.id,
-           'packageName', package.name,
-           'usageType', package.usage_type,
+           'packageName', COALESCE(package.name, class.name),
+           'usageType', COALESCE(package.usage_type, 'group_class'),
            'requestMode', request.request_mode,
            'targetMembershipId', request.target_membership_id,
+           'targetClassId', request.target_class_id,
+           'targetScheduleId', request.target_schedule_id,
            'trainerId', trainer.id,
            'trainerName', trainer.name,
            'trainerSpecialization', trainer.specialization
          )
          FROM customer_membership_requests request
          JOIN gym_locations location ON location.id = request.gym_location_id
-         JOIN schedule_packages package ON package.id = request.package_id
+         LEFT JOIN schedule_packages package ON package.id = request.package_id
+         LEFT JOIN schedule_classes class ON class.id = request.target_class_id
          LEFT JOIN schedule_trainers trainer ON trainer.id = request.trainer_id
          WHERE request.customer_id = linked_customer.id
          ORDER BY request.created_at DESC, request.id DESC

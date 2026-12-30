@@ -116,9 +116,19 @@ export const schedulePreviewQuerySchema = Joi.object({
 
 export const createMembershipRequestSchema = Joi.object({
   location_id: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).required(),
-  package_id: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).required(),
+  package_id: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).optional(),
   trainer_id: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).required(),
   request_mode: Joi.string().valid('add', 'replace').default('add'),
+  target_class_id: Joi.when('package_id', {
+    is: Joi.exist(),
+    then: Joi.forbidden(),
+    otherwise: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).required(),
+  }),
+  target_schedule_id: Joi.when('package_id', {
+    is: Joi.exist(),
+    then: Joi.forbidden(),
+    otherwise: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).required(),
+  }),
   membership_id: Joi.when('request_mode', {
     is: 'replace',
     then: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).required(),

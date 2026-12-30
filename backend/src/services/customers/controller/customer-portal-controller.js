@@ -90,6 +90,8 @@ const createPortalMembershipRequest = handle(
     trainerId: req.validated.trainer_id,
     requestMode: req.validated.request_mode,
     membershipId: req.validated.membership_id,
+    targetClassId: req.validated.target_class_id,
+    targetScheduleId: req.validated.target_schedule_id,
   }),
   'Pengajuan membership berhasil dikirim ke SPV cabang.',
   'request',

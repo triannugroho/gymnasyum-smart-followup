@@ -230,15 +230,17 @@ function CustomerDashboard() {
   const openMembershipPicker = (mode, membership = null) => {
     setMembershipRequestMode(mode);
     setTargetMembershipId(membership?.id || '');
+    setSelectedLocationId(membership?.locationId || selectedLocationId);
     setSelectedPackage(null);
     setSelectedClass(null);
     setPreviewSchedules([]);
     setSelectedScheduleId('');
     setCoachFilter('all');
     setPickerTab('package');
-    if (mode === 'replace' && membership?.locationId) {
-      handleLocationSelection(membership.locationId);
-    }
+    setMembershipOptions([]);
+    setClassOptions([]);
+    setTrainers([]);
+    setMembershipOptionsLocationId('');
     setIsPickerOpen(true);
     setRequestError('');
     setRequestMessage('');
@@ -266,6 +268,51 @@ function CustomerDashboard() {
     if (pickerTab === 'class') {
       if (!selectedClass || !selectedScheduleId) return;
       const schedule = previewSchedules.find((item) => item.id === selectedScheduleId);
+      if (membershipRequestMode === 'replace') {
+        setIsSubmittingRequest(true);
+        setRequestError('');
+        setRequestMessage('');
+        try {
+          const data = await createCustomerPortalMembershipRequest({
+            location_id: selectedLocationId,
+            trainer_id: schedule?.trainerId || trainers[0]?.id,
+            request_mode: 'replace',
+            membership_id: targetMembershipId,
+            target_class_id: selectedClass.id,
+            target_schedule_id: selectedScheduleId,
+          });
+          const location = locations.find((item) => item.id === selectedLocationId);
+          const createdRequest = {
+            ...data.request,
+            locationName: location?.name || '',
+            packageName: selectedClass.name,
+            usageType: 'group_class',
+            requestMode: 'replace',
+            targetMembershipId,
+            targetClassId: selectedClass.id,
+            targetScheduleId: selectedScheduleId,
+            trainerId: schedule?.trainerId,
+            trainerName: schedule?.trainerName,
+          };
+          setDashboard((current) => ({
+            ...current,
+            membershipRequest: createdRequest,
+            membershipRequests: [
+              createdRequest,
+              ...(current?.membershipRequests || []).filter(
+                (request) => request.id !== createdRequest.id,
+              ),
+            ],
+          }));
+          setRequestMessage(t('Pengajuan terkirim dan menunggu tindak lanjut SPV.'));
+          setIsPickerOpen(false);
+        } catch (error) {
+          setRequestError(error.message);
+        } finally {
+          setIsSubmittingRequest(false);
+        }
+        return;
+      }
       const membership = schedule?.eligibleMemberships?.find(
         (item) => item.remainingSessions !== null && item.remainingSessions > 0,
       ) || schedule?.eligibleMemberships?.[0];
@@ -739,6 +786,7 @@ function CustomerDashboard() {
                       }`}
                       type="button"
                       aria-pressed={selectedLocationId === location.id}
+                      disabled={membershipRequestMode === 'replace'}
                       onClick={() => handleLocationSelection(location.id)}
                     >
                       {location.name}

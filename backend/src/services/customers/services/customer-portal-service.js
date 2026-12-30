@@ -184,6 +184,8 @@ const serializeDashboard = (dashboard) => {
       usageType: item.usageType,
       requestMode: item.requestMode,
       targetMembershipId: item.targetMembershipId,
+      targetClassId: item.targetClassId,
+      targetScheduleId: item.targetScheduleId,
       trainerId: item.trainerId,
       trainerName: item.trainerName,
       trainerSpecialization: item.trainerSpecialization,
@@ -490,6 +492,8 @@ const createCustomerPortalService = ({
       trainerId,
       requestMode,
       membershipId,
+      targetClassId,
+      targetScheduleId,
     }) {
       requireRole(user, 'customer');
       await requireLinkedCustomer(user.id);
@@ -501,6 +505,8 @@ const createCustomerPortalService = ({
         trainerId,
         requestMode,
         membershipId,
+        targetClassId,
+        targetScheduleId,
       });
       if (result.customerNotFound) {
         throw new CustomerPortalError(UNLINKED_ERROR, 404);

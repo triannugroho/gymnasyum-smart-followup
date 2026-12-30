@@ -41,6 +41,19 @@ test('membership request validation requires a trainer UUID', () => {
   }).error, undefined);
 });
 
+test('membership request validation accepts class replacement targets', () => {
+  const result = createMembershipRequestSchema.validate({
+    location_id: '550e8400-e29b-41d4-a716-446655440000',
+    trainer_id: '550e8400-e29b-41d4-a716-446655440002',
+    request_mode: 'replace',
+    membership_id: '550e8400-e29b-41d4-a716-446655440003',
+    target_class_id: '550e8400-e29b-41d4-a716-446655440004',
+    target_schedule_id: '550e8400-e29b-41d4-a716-446655440005',
+  });
+
+  assert.equal(result.error, undefined);
+});
+
 test('contact permission validation accepts only a required boolean', () => {
   assert.equal(
     membershipContactPermissionSchema.validate({
@@ -422,7 +435,42 @@ test('customer membership requests use the authenticated customer and chosen opt
     trainerId: 'trainer-1',
     requestMode: undefined,
     membershipId: undefined,
+    targetClassId: undefined,
+    targetScheduleId: undefined,
   });
+  assert.equal(result.status, 'pending');
+});
+
+test('customer class replacement requests include target class and schedule', async () => {
+  let received;
+  const repository = createRepository({
+    createMembershipRequest: async (request) => {
+      received = request;
+      return {
+        request: {
+          id: 'request-class-1',
+          status: 'pending',
+          targetClassId: request.targetClassId,
+          targetScheduleId: request.targetScheduleId,
+        },
+      };
+    },
+  });
+  const service = createCustomerPortalService({ repository });
+
+  const result = await service.createMembershipRequest(customerUser, {
+    locationId: 'location-2',
+    trainerId: 'trainer-2',
+    requestMode: 'replace',
+    membershipId: 'membership-2',
+    targetClassId: 'class-1',
+    targetScheduleId: 'schedule-1',
+  });
+
+  assert.equal(received.targetClassId, 'class-1');
+  assert.equal(received.targetScheduleId, 'schedule-1');
+  assert.equal(received.requestMode, 'replace');
+  assert.equal(received.membershipId, 'membership-2');
   assert.equal(result.status, 'pending');
 });
 
