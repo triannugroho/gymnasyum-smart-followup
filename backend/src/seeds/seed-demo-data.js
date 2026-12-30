@@ -87,6 +87,10 @@ const getDemoMemberEmail = (member) => {
 const legacyDemoMemberEmails = legacyDemoMembers.map(getDemoMemberEmail);
 const demoMembers = demoMemberFixtures;
 const demoMemberEmails = demoMembers.map(({ email }) => email.toLowerCase());
+const isWomenOnlyClass = (className) => (
+  typeof className === 'string'
+  && /\bwom[ae]n[-\s]+only\b/i.test(className)
+);
 const demoFollowupSubjects = [
   'Follow-up perpanjangan paket membership',
   'Konfirmasi jadwal sesi perdana',
@@ -1050,6 +1054,7 @@ const seedDemoData = async () => {
       }
 
       const membershipPackage = packageForMember(memberNumber, location.id);
+      const gender = memberNumber % 2 ? 'female' : 'male';
       const customer = await client.query(
         `INSERT INTO customers
            (name, email, phone, gender, address, notes, membership_package,
@@ -1058,6 +1063,7 @@ const seedDemoData = async () => {
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULL, $9, $10, $11, $12, 'active', $13)
          ON CONFLICT (email) DO UPDATE
          SET name = EXCLUDED.name, phone = EXCLUDED.phone,
+             gender = EXCLUDED.gender,
              membership_package = EXCLUDED.membership_package,
              membership_package_id = EXCLUDED.membership_package_id,
              membership_start = EXCLUDED.membership_start,
@@ -1070,7 +1076,7 @@ const seedDemoData = async () => {
           member.name,
           email,
           phone,
-          memberNumber % 2 ? 'female' : 'male',
+          gender,
           `Demo address ${String(memberNumber).padStart(2, '0')}`,
           'Fictional demo member; seeded for local product demonstration.',
           membershipPackage.name,
@@ -1129,8 +1135,11 @@ const seedDemoData = async () => {
            schedule.ends_at AS "endsAt",
            schedule.gym_location_id AS "gymLocationId",
            schedule.type,
-           schedule.class_id AS "classId"
+           schedule.class_id AS "classId",
+           schedule_class.name AS "className"
          FROM schedules schedule
+         LEFT JOIN schedule_classes schedule_class
+           ON schedule_class.id = schedule.class_id
          WHERE schedule.status = 'scheduled'
            AND schedule.deleted_at IS NULL
            AND schedule.ends_at > NOW()
@@ -1191,8 +1200,16 @@ const seedDemoData = async () => {
           && schedule.type === membership.usage_type
           && (
             membership.usage_type !== 'group_class'
-            || membership.membership_class_id === null
-            || schedule.classId === membership.membership_class_id
+            || (
+              (
+                membership.membership_class_id === null
+                || schedule.classId === membership.membership_class_id
+              )
+              && (
+                !isWomenOnlyClass(schedule.className)
+                || gender === 'female'
+              )
+            )
           )
         ),
       );
@@ -1213,6 +1230,7 @@ const seedDemoData = async () => {
       members.push({
         ...member,
         id: customer.rows[0].id,
+        gender,
         membership_package_id: customer.rows[0].membership_package_id,
         membership_package_type: membership.usage_type,
         membership_class_id: membership.membership_class_id,
@@ -1268,6 +1286,7 @@ const seedDemoData = async () => {
           index,
           startsAt,
           classId: category.classId,
+          className: category.className,
           gymLocationId: gymLocation.id,
         });
         demoScheduleIds.push(scheduleId);
@@ -1292,6 +1311,10 @@ const seedDemoData = async () => {
           || (
             member.membership_class_id
             && schedule.classId !== member.membership_class_id
+          )
+          || (
+            isWomenOnlyClass(schedule.className)
+            && member.gender !== 'female'
           )
         ) continue;
         const membershipAge = member.newMember ? 3 : 180;
@@ -1413,12 +1436,14 @@ const seedDemoData = async () => {
             startsAt: upcomingGroupOneStart,
             endsAt: new Date(upcomingGroupOneStart.getTime() + 60 * 60 * 1000),
             classId: upcomingGroupOneCategory.classId,
+            className: upcomingGroupOneCategory.className,
           },
           {
             id: upcomingGroupTwoId,
             startsAt: upcomingGroupTwoStart,
             endsAt: new Date(upcomingGroupTwoStart.getTime() + 60 * 60 * 1000),
             classId: upcomingGroupTwoCategory.classId,
+            className: upcomingGroupTwoCategory.className,
           },
         ];
         const targetCount = Math.min(
@@ -1429,6 +1454,10 @@ const seedDemoData = async () => {
         );
         let upcomingCount = member.currentUpcomingBookings.length;
         for (const candidate of candidates) {
+          if (
+            isWomenOnlyClass(candidate.className)
+            && member.gender !== 'female'
+          ) continue;
           if (
             member.membership_class_id
             && candidate.classId !== member.membership_class_id

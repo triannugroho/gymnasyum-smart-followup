@@ -83,6 +83,8 @@ const en = {
   'Total {{total}} customer': '{{total}} customers total',
   'Sebelumnya': 'Previous',
   'Berikutnya': 'Next',
+  'Selanjutnya': 'Next',
+  'Navigasi jadwal': 'Schedule pagination',
   'Nama Customer': 'Customer name',
   'Jenis kelamin': 'Gender',
   'Pilih jenis kelamin': 'Select gender',

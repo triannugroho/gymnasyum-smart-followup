@@ -15,11 +15,14 @@ import LiveClock from '../../components/LiveClock.jsx';
 import '../../assets/styles/shared/DashboardMetrics.css';
 import '../../assets/styles/customer/CustomerDashboard.css';
 
+const schedulePageSize = 4;
+
 function CustomerDashboard() {
   const { t, formatDate, formatDateTime, formatNumber } = useI18n();
   const [dashboard, setDashboard] = useState(null);
   const [memberships, setMemberships] = useState([]);
   const [schedules, setSchedules] = useState([]);
+  const [schedulePage, setSchedulePage] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
   const [dashboardRefreshError, setDashboardRefreshError] = useState('');
@@ -40,6 +43,15 @@ function CustomerDashboard() {
   const [requestError, setRequestError] = useState('');
   const [requestMessage, setRequestMessage] = useState('');
   const hasPendingRequest = dashboard?.membershipRequest?.status === 'pending';
+  const schedulePageCount = Math.ceil(schedules.length / schedulePageSize);
+  const activeSchedulePage = Math.min(
+    schedulePage,
+    Math.max(schedulePageCount - 1, 0),
+  );
+  const visibleSchedules = schedules.slice(
+    activeSchedulePage * schedulePageSize,
+    (activeSchedulePage + 1) * schedulePageSize,
+  );
 
   useEffect(() => {
     let active = true;
@@ -421,35 +433,68 @@ function CustomerDashboard() {
                 {t('Belum ada jadwal kelas mendatang.')}
               </p>
             ) : (
-              <div className="customer-dashboard__cards customer-dashboard__schedule-grid">
-                {schedules.map((schedule) => (
-                  <article className="customer-dashboard__detail-card customer-dashboard__schedule-card" key={schedule.id}>
-                    <h3>{schedule.title}</h3>
-                    <dl className="customer-dashboard__schedule-details">
-                      <div>
-                        <dt>{t('Waktu mulai')}</dt>
-                        <dd>
-                          <time className="customer-dashboard__schedule-time" dateTime={schedule.startsAt}>
-                            {formatDateTime(schedule.startsAt)}
-                          </time>
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>{t('Waktu selesai')}</dt>
-                        <dd>
-                          <time className="customer-dashboard__schedule-time" dateTime={schedule.endsAt}>
-                            {formatDateTime(schedule.endsAt)}
-                          </time>
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>{t('Lokasi')}</dt>
-                        <dd>{getScheduleLocation(schedule)}</dd>
-                      </div>
-                    </dl>
-                  </article>
-                ))}
-              </div>
+              <>
+                <div className="customer-dashboard__cards customer-dashboard__schedule-grid">
+                  {visibleSchedules.map((schedule) => (
+                    <article className="customer-dashboard__detail-card customer-dashboard__schedule-card" key={schedule.id}>
+                      <h3>{schedule.title}</h3>
+                      <dl className="customer-dashboard__schedule-details">
+                        <div>
+                          <dt>{t('Waktu mulai')}</dt>
+                          <dd>
+                            <time className="customer-dashboard__schedule-time" dateTime={schedule.startsAt}>
+                              {formatDateTime(schedule.startsAt)}
+                            </time>
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>{t('Waktu selesai')}</dt>
+                          <dd>
+                            <time className="customer-dashboard__schedule-time" dateTime={schedule.endsAt}>
+                              {formatDateTime(schedule.endsAt)}
+                            </time>
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>{t('Lokasi')}</dt>
+                          <dd>{getScheduleLocation(schedule)}</dd>
+                        </div>
+                      </dl>
+                    </article>
+                  ))}
+                </div>
+                {schedulePageCount > 1 && (
+                  <nav
+                    className="customer-dashboard__pagination"
+                    aria-label={t('Navigasi jadwal')}
+                  >
+                    <button
+                      className="customer-dashboard__secondary-button"
+                      type="button"
+                      onClick={() => setSchedulePage((page) => Math.max(page - 1, 0))}
+                      disabled={activeSchedulePage === 0}
+                    >
+                      {t('Sebelumnya')}
+                    </button>
+                    <span aria-live="polite">
+                      {t('Halaman {{page}} dari {{total}}', {
+                        page: activeSchedulePage + 1,
+                        total: schedulePageCount,
+                      })}
+                    </span>
+                    <button
+                      className="customer-dashboard__secondary-button"
+                      type="button"
+                      onClick={() => setSchedulePage((page) => (
+                        Math.min(page + 1, schedulePageCount - 1)
+                      ))}
+                      disabled={activeSchedulePage >= schedulePageCount - 1}
+                    >
+                      {t('Selanjutnya')}
+                    </button>
+                  </nav>
+                )}
+              </>
             )}
           </section>
 

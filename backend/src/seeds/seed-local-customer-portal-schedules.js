@@ -9,6 +9,7 @@ import { setLocalProvenanceContext } from '../utils/provenance-context.js';
 const expectedDatabase = 'gymnasyum_db';
 const expectedHost = 'localhost';
 const expectedPort = 5432;
+const localDemoCustomerEmail = 'gymnasyum.demo.customer@example.com';
 const confirmationFlag = '--confirm-local-gymnasyum-db';
 const sourceReference = 'local-customer-portal-schedule-fixtures';
 const locations = [
@@ -20,7 +21,17 @@ const scheduleSlots = [
   { daysAhead: 1, startsAt: '09:00' },
   { daysAhead: 3, startsAt: '17:30' },
   { daysAhead: 5, startsAt: '11:00' },
+  { daysAhead: 2, startsAt: '13:00' },
+  { daysAhead: 4, startsAt: '13:00' },
+  { daysAhead: 6, startsAt: '09:00' },
+  { daysAhead: 7, startsAt: '17:30' },
+  { daysAhead: 8, startsAt: '11:00' },
 ];
+
+const isWomenOnlyClass = (className) => (
+  typeof className === 'string'
+  && /\bwom[ae]n[-\s]+only\b/i.test(className)
+);
 
 const isLoopbackAddress = (address) => (
   ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address?.split('/')[0])
@@ -148,6 +159,7 @@ const getBranchFixture = async (client, location) => {
     `SELECT DISTINCT ON (customer.id)
        customer.id,
        customer.name,
+       customer.gender,
        membership.membership_package_id AS "packageId",
        membership.membership_class_id AS "classId",
        membership.trainer_id AS "trainerId",
@@ -251,6 +263,11 @@ const matchesMemberMembership = (branch, member, schedule) => (
   && schedule.type === member.packageType
   && schedule.packageType === member.packageType
   && (
+    member.packageType !== 'group_class'
+    || !isWomenOnlyClass(schedule.className)
+    || member.gender === 'female'
+  )
+  && (
     member.membershipStart == null
     || member.membershipStart <= schedule.startsOn
   )
@@ -279,6 +296,7 @@ const getMemberScheduleUsage = async (client, branch, member) => {
        schedule.gym_location_id AS "gymLocationId",
        schedule.type,
        schedule.class_id AS "classId",
+       schedule_class.name AS "className",
        schedule.package_id AS "packageId",
        schedule.customer_id AS "customerId",
        schedule.source_type AS "sourceType",
@@ -294,6 +312,8 @@ const getMemberScheduleUsage = async (client, branch, member) => {
        AND schedule_member.removed_at IS NULL
      LEFT JOIN schedule_packages schedule_package
        ON schedule_package.id = schedule.package_id
+     LEFT JOIN schedule_classes schedule_class
+       ON schedule_class.id = schedule.class_id
      WHERE schedule.status = 'scheduled'
        AND schedule.deleted_at IS NULL
        AND schedule.ends_at > NOW()
@@ -707,21 +727,44 @@ const seedSchedules = async (client, setOperation) => {
     setOperation(`load_${location.slug}_fixtures`);
     const branch = await getBranchFixture(client, location);
     for (const member of branch.members) {
-      const classFixture = member.packageType === 'group_class'
-        ? member.classId
-          ? branch.classes.find((item) => item.id === member.classId)
-          : branch.classes[
-            [...member.id].reduce((total, character) => (
-              total + character.charCodeAt(0)
-            ), 0) % branch.classes.length
-          ]
-        : branch.classes[0];
       const membership = {
         ...member,
         sessionQuota: member.sessionQuota === null
           ? null
           : Number(member.sessionQuota),
       };
+      let classFixtures = [null];
+      if (membership.packageType === 'group_class') {
+        const memberClasses = branch.classes.filter((classFixture) => (
+          !isWomenOnlyClass(classFixture.name)
+          || membership.gender === 'female'
+        ));
+        if (membership.classId) {
+          const membershipClass = branch.classes.find(
+            (classFixture) => classFixture.id === membership.classId,
+          );
+          if (!membershipClass) {
+            throw new Error(
+              `Active group membership references an unavailable class for ${membership.id}.`,
+            );
+          }
+          if (!memberClasses.some((classFixture) => (
+            classFixture.id === membershipClass.id
+          ))) {
+            throw new Error(
+              `Active group membership class is incompatible with member gender for ${membership.id}.`,
+            );
+          }
+          classFixtures = [membershipClass];
+        } else {
+          classFixtures = memberClasses;
+        }
+        if (!classFixtures.length) {
+          throw new Error(
+            `No gender-compatible group class is available for ${membership.id}.`,
+          );
+        }
+      }
       let usage = await getMemberScheduleUsage(client, branch, membership);
       await reconcileFixtureBookings(
         client,
@@ -731,18 +774,20 @@ const seedSchedules = async (client, setOperation) => {
         (step) => setOperation(`${location.slug}_${step}`),
       );
       usage = await getMemberScheduleUsage(client, branch, membership);
-      const remaining = membership.sessionQuota === null
+      const targetUpcomingCount = membership.sessionQuota === null
         ? scheduleSlots.length
-        : Math.max(
-          0,
-          membership.sessionQuota
-            - usage.completedSessions
-            - usage.quotaBookings.length,
+        : Math.min(
+          scheduleSlots.length,
+          Math.max(0, membership.sessionQuota - usage.completedSessions),
         );
-      let additionalSlots = Math.min(scheduleSlots.length, remaining);
+      let additionalSlots = Math.max(
+        0,
+        targetUpcomingCount - usage.quotaBookings.length,
+      );
       let memberScheduleCount = usage.bookings.length;
       for (const [index, slot] of scheduleSlots.entries()) {
         if (additionalSlots === 0) break;
+        const classFixture = classFixtures[index % classFixtures.length];
         const { starts_at: startsAt, starts_on: startsOn } = await getStartTime(
           client,
           slot.daysAhead,
@@ -944,10 +989,46 @@ const seedSchedules = async (client, setOperation) => {
     throw new Error('Branch or package schedule fixture verification failed.');
   }
 
+  const genderVerification = await client.query(
+    `WITH participants AS (
+       SELECT schedule.id, member.customer_id
+       FROM schedules schedule
+       JOIN schedule_members member
+         ON member.schedule_id = schedule.id
+         AND member.removed_at IS NULL
+       WHERE schedule.source_type = 'fixture'
+         AND schedule.status = 'scheduled'
+         AND schedule.deleted_at IS NULL
+         AND schedule.starts_at > NOW()
+       UNION
+       SELECT schedule.id, schedule.customer_id
+       FROM schedules schedule
+       WHERE schedule.source_type = 'fixture'
+         AND schedule.customer_id IS NOT NULL
+         AND schedule.status = 'scheduled'
+         AND schedule.deleted_at IS NULL
+         AND schedule.starts_at > NOW()
+     )
+     SELECT COUNT(*)::int AS mismatches
+     FROM participants
+     JOIN schedules schedule ON schedule.id = participants.id
+     JOIN schedule_classes class ON class.id = schedule.class_id
+     JOIN customers customer ON customer.id = participants.customer_id
+     WHERE (
+       LOWER(class.name) LIKE '%women only%'
+       OR LOWER(class.name) LIKE '%woman only%'
+     )
+       AND LOWER(COALESCE(customer.gender, '')) <> 'female'`,
+  );
+  if (Number(genderVerification.rows[0].mismatches) !== 0) {
+    throw new Error('Gender-incompatible future fixture bookings remain.');
+  }
+
   return {
     schedules: seeded.size,
     scheduledMembers,
     reconciledTrainerAssignments,
+    futureGenderMismatches: Number(genderVerification.rows[0].mismatches),
     branches: branchSummaries,
   };
 };
@@ -1024,6 +1105,19 @@ const run = async () => {
     );
     operation = 'create_provenance_batch';
     const batchId = await beginFixtureBatch(client);
+    operation = 'initialize_demo_customer_gender';
+    await client.query(
+      `UPDATE customers customer
+       SET gender = 'male', updated_at = NOW()
+       FROM users account
+       WHERE account.id = customer.user_id
+         AND LOWER(account.email) = $1
+         AND account.role = 'customer'
+         AND customer.name = 'Local Demo Customer'
+         AND customer.status = 'active'
+         AND customer.gender IS NULL`,
+      [localDemoCustomerEmail],
+    );
     const result = await seedSchedules(client, (step) => {
       operation = step;
     });

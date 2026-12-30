@@ -14,6 +14,22 @@ const activeMembershipConditions = `
 const eligibleMembershipScheduleConditions = `
   membership.gym_location_id = schedule.gym_location_id
   AND (
+    membership.membership_start IS NULL
+    OR membership.membership_start
+      <= (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
+  )
+  AND membership.membership_end
+    >= (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
+  AND (
+    schedule.package_id IS NULL
+    OR EXISTS (
+      SELECT 1
+      FROM schedule_packages scheduled_package
+      WHERE scheduled_package.id = schedule.package_id
+        AND scheduled_package.usage_type = membership_package.usage_type
+    )
+  )
+  AND (
     (
       schedule.type = 'group_class'
       AND (
@@ -61,31 +77,34 @@ const historicalMembershipScheduleConditions = `
 const eligibleScheduleConditions = `
   schedule.status = 'scheduled'
   AND schedule.deleted_at IS NULL
-  AND schedule.ends_at >= NOW()
+  AND schedule.starts_at >= NOW()
   AND (
-    (
-      schedule.type = 'personal_training'
-      AND (
-        schedule.customer_id = customer.id
-        OR EXISTS (
-          SELECT 1
-          FROM schedule_members schedule_member
-          WHERE schedule_member.schedule_id = schedule.id
-            AND schedule_member.customer_id = customer.id
-            AND schedule_member.removed_at IS NULL
+    schedule.customer_id = customer.id
+    OR EXISTS (
+      SELECT 1
+      FROM schedule_members schedule_member
+      WHERE schedule_member.schedule_id = schedule.id
+        AND schedule_member.customer_id = customer.id
+        AND schedule_member.removed_at IS NULL
+    )
+    OR EXISTS (
+      SELECT 1
+      FROM attendances attendance
+      WHERE attendance.schedule_id = schedule.id
+        AND attendance.customer_id = customer.id
+    )
+  )
+  AND NOT (
+    LOWER(COALESCE(customer.gender, '')) <> 'female'
+    AND EXISTS (
+      SELECT 1
+      FROM schedule_classes restricted_class
+      WHERE restricted_class.id = schedule.class_id
+        AND (
+          LOWER(restricted_class.name) LIKE '%women only%'
+          OR LOWER(restricted_class.name) LIKE '%woman only%'
         )
       )
-    )
-    OR (
-      schedule.type = 'group_class'
-      AND EXISTS (
-        SELECT 1
-        FROM schedule_members schedule_member
-        WHERE schedule_member.schedule_id = schedule.id
-          AND schedule_member.customer_id = customer.id
-          AND schedule_member.removed_at IS NULL
-      )
-    )
   )
   AND EXISTS (
     SELECT 1
@@ -548,7 +567,7 @@ const updatePortalMembershipContactPermission = async ({
 const findPortalDashboardByUserId = async (userId) => {
   const result = await pool.query(
     `WITH linked_customer AS (
-       SELECT customer.id
+       SELECT customer.id, customer.gender
        FROM customers customer
        WHERE customer.user_id = $1
          AND customer.status = 'active'
