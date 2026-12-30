@@ -72,7 +72,7 @@ const getRemainingSessionsForMembership = async (client, membershipId) => {
            )
          )
      ) usage
-     WHERE membership.id = $1`,
+     WHERE membership.id = $1::uuid`,
     [membershipId],
   );
   if (!result.rowCount) {
@@ -113,14 +113,14 @@ const reconcileFutureBookingsForMembership = async (
        FROM schedules schedule
        JOIN schedule_members schedule_member
          ON schedule_member.schedule_id = schedule.id
-         AND schedule_member.customer_id = $1
-         AND schedule_member.membership_id = $11
+         AND schedule_member.customer_id = $1::uuid
+         AND schedule_member.membership_id = $11::uuid
          AND schedule_member.removed_at IS NULL
        LEFT JOIN schedule_packages schedule_package
          ON schedule_package.id = schedule.package_id
        LEFT JOIN schedule_classes class
          ON class.id = schedule.class_id
-       WHERE schedule.gym_location_id = $2
+       WHERE schedule.gym_location_id = $2::uuid
          AND schedule.status = 'scheduled'
          AND schedule.deleted_at IS NULL
          AND schedule.starts_at > NOW()
@@ -128,32 +128,32 @@ const reconcileFutureBookingsForMembership = async (
      eligible_bookings AS (
        SELECT id, starts_at
        FROM existing_bookings booking
-       WHERE booking.type = $3
+       WHERE booking.type = $3::text
          AND (
            booking.package_id IS NULL
-           OR booking.package_type = $3
+           OR booking.package_type = $3::text
          )
          AND (
-           $3 <> 'personal_training'
+           $3::text <> 'personal_training'
            OR booking.package_id IS NULL
-           OR booking.package_id = $4
+           OR booking.package_id = $4::uuid
          )
          AND (
-           $3 <> 'group_class'
+           $3::text <> 'group_class'
            OR (
              ($9::uuid IS NOT NULL AND booking.class_id = $9)
              OR (
                $9::uuid IS NULL
                AND (
                  booking.class_id IS NOT NULL
-                 OR booking.package_id = $4
+                 OR booking.package_id = $4::uuid
                )
              )
            )
          )
          AND (
-           $3 <> 'group_class'
-           OR LOWER(COALESCE($7, '')) = 'female'
+           $3::text <> 'group_class'
+           OR LOWER(COALESCE($7::text, '')) = 'female'
            OR (
              LOWER(COALESCE(booking.class_name, '')) NOT LIKE '%women only%'
              AND LOWER(COALESCE(booking.class_name, '')) NOT LIKE '%woman only%'
@@ -163,12 +163,12 @@ const reconcileFutureBookingsForMembership = async (
          )
          AND (
            $5::date IS NULL
-           OR (booking.starts_at AT TIME ZONE 'Asia/Jakarta')::date >= $5
+           OR (booking.starts_at AT TIME ZONE 'Asia/Jakarta')::date >= $5::date
          )
-         AND (booking.starts_at AT TIME ZONE 'Asia/Jakarta')::date <= $6
+         AND (booking.starts_at AT TIME ZONE 'Asia/Jakarta')::date <= $6::date
          AND (
            $10::timestamptz IS NULL
-           OR booking.starts_at >= $10
+           OR booking.starts_at >= $10::timestamptz
          )
      ),
      ranked_eligible_bookings AS (
@@ -183,7 +183,7 @@ const reconcileFutureBookingsForMembership = async (
      WHERE eligible.id IS NULL
        OR (
          $8::integer IS NOT NULL
-         AND eligible.booking_rank > $8
+         AND eligible.booking_rank > $8::integer
        )
      ORDER BY booking.starts_at, booking.id`,
     [
@@ -206,7 +206,7 @@ const reconcileFutureBookingsForMembership = async (
   await client.query(
     `UPDATE schedule_members
      SET removed_at = NOW()
-     WHERE customer_id = $1
+     WHERE customer_id = $1::uuid
        AND schedule_id = ANY($2::uuid[])
        AND removed_at IS NULL`,
     [customerId, bookingIds],
@@ -227,7 +227,7 @@ const reconcileFutureBookingsForMembership = async (
          END,
          updated_at = NOW()
      WHERE schedule.id = ANY($2::uuid[])
-       AND schedule.customer_id = $1
+       AND schedule.customer_id = $1::uuid
      RETURNING schedule.id, schedule.status`,
     [customerId, bookingIds],
   );
@@ -279,8 +279,8 @@ const allocateFutureBookingsForMembership = async (
        ON scheduled_package.id = schedule.package_id
      LEFT JOIN schedule_classes class
        ON class.id = schedule.class_id
-     WHERE schedule.gym_location_id = $2
-       AND schedule.type = $3
+     WHERE schedule.gym_location_id = $2::uuid
+       AND schedule.type = $3::text
        AND schedule.status = 'scheduled'
        AND schedule.deleted_at IS NULL
        AND schedule.starts_at > NOW()
@@ -296,7 +296,7 @@ const allocateFutureBookingsForMembership = async (
        AND (
          schedule.package_id IS NULL
          OR (
-           scheduled_package.usage_type = $3
+           scheduled_package.usage_type = $3::text
            AND scheduled_package.archived_at IS NULL
            AND EXISTS (
              SELECT 1
@@ -308,7 +308,7 @@ const allocateFutureBookingsForMembership = async (
          )
        )
        AND (
-         $3 <> 'group_class'
+         $3::text <> 'group_class'
          OR EXISTS (
            SELECT 1
            FROM gym_location_classes class_mapping
@@ -318,15 +318,15 @@ const allocateFutureBookingsForMembership = async (
          )
        )
        AND (
-         $3 <> 'group_class'
+         $3::text <> 'group_class'
          OR (
-           ($7::uuid IS NOT NULL AND schedule.class_id = $7)
+           ($7::uuid IS NOT NULL AND schedule.class_id = $7::uuid)
            OR ($7::uuid IS NULL AND schedule.class_id IS NOT NULL)
          )
        )
        AND (
-         $3 <> 'group_class'
-         OR LOWER(COALESCE($8, '')) = 'female'
+         $3::text <> 'group_class'
+         OR LOWER(COALESCE($8::text, '')) = 'female'
          OR (
            LOWER(COALESCE(class.name, '')) NOT LIKE '%women only%'
            AND LOWER(COALESCE(class.name, '')) NOT LIKE '%woman only%'
@@ -348,12 +348,12 @@ const allocateFutureBookingsForMembership = async (
              AND assigned_schedule.customer_id IS NOT NULL
          ) participant
        )
-       AND schedule.customer_id IS DISTINCT FROM $1
+       AND schedule.customer_id IS DISTINCT FROM $1::uuid
        AND NOT EXISTS (
            SELECT 1
            FROM schedule_members own_booking
            WHERE own_booking.schedule_id = schedule.id
-             AND own_booking.customer_id = $1
+             AND own_booking.customer_id = $1::uuid
              AND own_booking.removed_at IS NULL
        )
        AND NOT EXISTS (
@@ -365,12 +365,12 @@ const allocateFutureBookingsForMembership = async (
            AND booked_schedule.starts_at < schedule.ends_at
            AND booked_schedule.ends_at > schedule.starts_at
            AND (
-             booked_schedule.customer_id = $1
+             booked_schedule.customer_id = $1::uuid
              OR EXISTS (
                SELECT 1
                FROM schedule_members own_booking
                WHERE own_booking.schedule_id = booked_schedule.id
-                 AND own_booking.customer_id = $1
+                 AND own_booking.customer_id = $1::uuid
                  AND own_booking.removed_at IS NULL
              )
            )
@@ -383,12 +383,12 @@ const allocateFutureBookingsForMembership = async (
            AND (same_day_schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
              = (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
            AND (
-             same_day_schedule.customer_id = $1
+             same_day_schedule.customer_id = $1::uuid
              OR EXISTS (
                SELECT 1
                FROM schedule_members own_booking
                WHERE own_booking.schedule_id = same_day_schedule.id
-                 AND own_booking.customer_id = $1
+                 AND own_booking.customer_id = $1::uuid
                  AND own_booking.removed_at IS NULL
              )
            )
@@ -421,21 +421,21 @@ const allocateFutureBookingsForMembership = async (
      FROM schedules schedule
     JOIN schedule_members schedule_member
       ON schedule_member.schedule_id = schedule.id
-      AND schedule_member.customer_id = $1
-      AND schedule_member.membership_id = $4
+      AND schedule_member.customer_id = $1::uuid
+      AND schedule_member.membership_id = $4::uuid
       AND schedule_member.removed_at IS NULL
-     WHERE schedule.gym_location_id = $2
+     WHERE schedule.gym_location_id = $2::uuid
        AND schedule.status = 'scheduled'
        AND schedule.deleted_at IS NULL
        AND schedule.starts_at > NOW()
-       AND schedule.type = $3
+       AND schedule.type = $3::text
        AND (
          schedule.package_id IS NULL
          OR EXISTS (
            SELECT 1
            FROM schedule_packages scheduled_package
            WHERE scheduled_package.id = schedule.package_id
-             AND scheduled_package.usage_type = $3
+             AND scheduled_package.usage_type = $3::text
          )
        )`,
     [customerId, locationId, packageType, membershipId],
@@ -446,7 +446,7 @@ const allocateFutureBookingsForMembership = async (
     if (existingCount + allocated >= maximumAutomaticBookings) break;
     const insertResult = await client.query(
       `INSERT INTO schedule_members (schedule_id, customer_id, membership_id)
-       VALUES ($1, $2, $3)
+       VALUES ($1::uuid, $2::uuid, $3::uuid)
        ON CONFLICT (schedule_id, customer_id) WHERE removed_at IS NULL
        DO NOTHING
        RETURNING schedule_id`,

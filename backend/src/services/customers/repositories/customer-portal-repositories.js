@@ -570,7 +570,8 @@ const processMembershipRequest = async (
          customer.gender
        FROM customer_membership_requests request
        JOIN customers customer ON customer.id = request.customer_id
-       WHERE request.id = $1 AND request.gym_location_id = $2
+       WHERE request.id = $1::uuid
+         AND request.gym_location_id = $2::uuid
        FOR UPDATE OF request, customer`,
       [id, locationId],
     );
@@ -589,7 +590,9 @@ const processMembershipRequest = async (
       const rejected = await client.query(
         `UPDATE customer_membership_requests
          SET status = 'rejected', updated_at = NOW()
-         WHERE id = $1 AND gym_location_id = $2 AND status = 'pending'
+         WHERE id = $1::uuid
+           AND gym_location_id = $2::uuid
+           AND status = 'pending'
          RETURNING id, status, updated_at AS "updatedAt"`,
         [id, locationId],
       );
@@ -618,10 +621,10 @@ const processMembershipRequest = async (
              ON package.id = mapping.package_id
              AND package.archived_at IS NULL
              AND package.usage_type = 'group_class'
-           WHERE schedule.gym_location_id = $1
-             AND schedule.id = $2
-             AND schedule.class_id = $3
-             AND schedule.trainer_id = $4
+           WHERE schedule.gym_location_id = $1::uuid
+             AND schedule.id = $2::uuid
+             AND schedule.class_id = $3::uuid
+             AND schedule.trainer_id = $4::uuid
              AND schedule.status = 'scheduled'
              AND schedule.deleted_at IS NULL
            ORDER BY
@@ -645,10 +648,10 @@ const processMembershipRequest = async (
          AND trainer.gym_location_id = location.id
          AND trainer.is_active = TRUE
          AND trainer.archived_at IS NULL
-       WHERE location.id = $1
+       WHERE location.id = $1::uuid
          AND location.status = 'active'
-         AND package.id = $2
-         AND trainer.id = $3
+         AND package.id = $2::uuid
+         AND trainer.id = $3::uuid
        FOR SHARE OF location, package_mapping, package,
          trainer_mapping, trainer`,
       request.targetClassId
@@ -679,9 +682,9 @@ const processMembershipRequest = async (
          FROM customer_memberships membership
          JOIN schedule_packages package
            ON package.id = membership.membership_package_id
-         WHERE membership.customer_id = $1
+         WHERE membership.customer_id = $1::uuid
            AND membership.status = 'active'
-           AND membership.id = $2
+           AND membership.id = $2::uuid
          FOR UPDATE OF membership`,
         [
           request.customerId,
@@ -711,13 +714,14 @@ const processMembershipRequest = async (
     const membershipResult = await client.query(
       replacedMembership
         ? `UPDATE customer_memberships
-           SET gym_location_id = $2,
-             membership_package_id = $3,
-             membership_class_id = $7,
-             trainer_id = $4,
+           SET gym_location_id = $2::uuid,
+             membership_package_id = $3::uuid,
+             membership_class_id = $7::uuid,
+             trainer_id = $4::uuid,
              membership_start = approval_date.start_date,
              membership_end = (approval_date.start_date + INTERVAL '1 year')::date,
-             session_quota = $5,
+             session_quota = $5::integer,
+             created_by = $6::uuid,
              status = 'active',
              updated_at = NOW(),
              session_usage_started_at = approval_date.started_at,
@@ -726,8 +730,8 @@ const processMembershipRequest = async (
              SELECT clock_timestamp() AS started_at,
                (clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date AS start_date
            ) approval_date
-           WHERE id = $8
-             AND customer_id = $1
+           WHERE id = $8::uuid
+             AND customer_id = $1::uuid
            RETURNING id,
              membership_start::text AS "membershipStart",
              membership_end::text AS "membershipEnd",
@@ -744,9 +748,10 @@ const processMembershipRequest = async (
          membership_end, session_quota, contact_permission, status,
          created_by, session_usage_started_at
        )
-       SELECT $1, $2, $3, $7, $4, approval_date.start_date,
+       SELECT $1::uuid, $2::uuid, $3::uuid, $7::uuid, $4::uuid,
+         approval_date.start_date,
          (approval_date.start_date + INTERVAL '1 year')::date,
-         $5, FALSE, 'active', $6, approval_date.started_at
+         $5::integer, FALSE, 'active', $6::uuid, approval_date.started_at
        FROM approval_date
        RETURNING id,
          membership_start::text AS "membershipStart",
@@ -795,7 +800,9 @@ const processMembershipRequest = async (
     const approved = await client.query(
       `UPDATE customer_membership_requests
        SET status = 'approved', updated_at = NOW()
-       WHERE id = $1 AND gym_location_id = $2 AND status = 'pending'
+       WHERE id = $1::uuid
+         AND gym_location_id = $2::uuid
+         AND status = 'pending'
        RETURNING id, status, updated_at AS "updatedAt"`,
       [id, locationId],
     );
