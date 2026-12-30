@@ -8,9 +8,14 @@ import { demoMembers } from './demo-members.js';
 
 const databaseName = 'gymnasyum_db';
 const officialLocationNames = {
-  Bintaro: 'Gymnasium Bintaro',
-  Kemang: 'Gymnasium Kemang',
+  Bintaro: 'Gymnasyum Bintaro',
+  Kemang: 'Gymnasyum Kemang',
   Galaxy: 'Gymnasyum Galaxy',
+};
+const legacyLocationNames = {
+  'Gymnasium Bintaro': 'Gymnasyum Bintaro',
+  'Gymnasium Kemang': 'Gymnasyum Kemang',
+  'Gymnasium Galaxy': 'Gymnasyum Galaxy',
 };
 export const customers = demoMembers.map(({
   name,
@@ -68,11 +73,22 @@ const getActiveLocations = async (client) => {
      FROM public.gym_locations
      WHERE status = 'active'
        AND name = ANY($1::text[])`,
-    [Object.values(officialLocationNames)],
+    [[
+      ...Object.values(officialLocationNames),
+      ...Object.keys(legacyLocationNames),
+    ]],
   );
-  const locationsByName = new Map(
-    result.rows.map((location) => [location.name, location.id]),
-  );
+  const locationsByName = new Map();
+  for (const location of result.rows) {
+    const canonicalName = legacyLocationNames[location.name] || location.name;
+    if (
+      locationsByName.has(canonicalName)
+      && locationsByName.get(canonicalName) !== location.id
+    ) {
+      throw new Error(`Multiple active database locations map to ${canonicalName}.`);
+    }
+    locationsByName.set(canonicalName, location.id);
+  }
   if (locationsByName.size !== Object.keys(officialLocationNames).length) {
     throw new Error('All three official active locations are required for portal accounts.');
   }

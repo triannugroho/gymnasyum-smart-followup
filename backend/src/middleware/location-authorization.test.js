@@ -19,7 +19,7 @@ test('SPV scope defaults to the account branch and resolves it dynamically', asy
     return {
       rows: [{
         id: values[0],
-        name: 'Gymnasium Bintaro',
+        name: 'Gymnasyum Bintaro',
         status: 'active',
       }],
     };

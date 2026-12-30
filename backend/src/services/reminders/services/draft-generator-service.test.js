@@ -35,7 +35,7 @@ test('local fallback varies across purpose and tone and changes on regeneration'
         membershipClass: 'Personal Training',
         membershipEnd: '2027-06-30',
         lastVisit: '2026-02-01T04:00:00.000Z',
-        locationName: 'Gymnasium Bintaro',
+        locationName: 'Gymnasyum Bintaro',
       };
       const first = await service.generateFollowupDraft({
         ...context,
@@ -91,7 +91,7 @@ test('Gemini receives generic purpose and tone only, then localizes member conte
     tone: 'formal',
     customerName: 'Raka Pratama',
     membershipPackage: 'Strength Club',
-    locationName: 'Gymnasium Bintaro',
+    locationName: 'Gymnasyum Bintaro',
     phone: '6281234567890',
     email: 'raka@example.test',
   });
@@ -231,14 +231,14 @@ test('Gemini failures use a contextual local fallback', async () => {
     tone: 'persuasive',
     variation: 2,
     customerName: 'Salsa Putri',
-    locationName: 'Gymnasium Kemang',
+    locationName: 'Gymnasyum Kemang',
   });
 
   assert.equal(result.status, 'generated');
   assert.equal(result.provider, 'local_template');
   assert.equal(result.fallbackReason.code, 'network_error');
   assert.match(result.draft, /Salsa/);
-  assert.match(result.draft, /Gymnasium Kemang/);
+  assert.match(result.draft, /Gymnasyum Kemang/);
   assert.match(warnings[0], /network_error/);
 });
 

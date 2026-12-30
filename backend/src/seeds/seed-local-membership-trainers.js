@@ -12,7 +12,7 @@ const expectedPort = 5432;
 const confirmationFlag = '--confirm-local-gymnasyum-db';
 const locations = [
   {
-    name: 'Gymnasium Bintaro',
+    name: 'Gymnasyum Bintaro',
     trainers: [
       ['Andi Wibowo', 'Strength training', 'Senior Coach'],
       ['Rafi Mahendra', 'Functional fitness', 'Master Trainer'],
@@ -27,7 +27,7 @@ const locations = [
     ],
   },
   {
-    name: 'Gymnasium Kemang',
+    name: 'Gymnasyum Kemang',
     trainers: [
       ['Rangga Putra', 'Strength training', 'Senior Coach'],
       ['Aditya Kurniawan', 'Functional fitness', 'Master Trainer'],

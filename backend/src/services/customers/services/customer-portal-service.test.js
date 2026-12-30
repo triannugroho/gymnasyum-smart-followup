@@ -55,7 +55,7 @@ const createRepository = (overrides = {}) => ({
   }),
   findMembershipOptionsByLocationId: async () => ({
     locationId: 'location-1',
-    locationName: 'Gymnasium Bintaro',
+    locationName: 'Gymnasyum Bintaro',
     packages: [{ id: 'package-1', name: 'Paket 8 Sesi' }],
     trainers: [{ id: 'trainer-1', name: 'Andi Wibowo', specialization: 'Strength training' }],
   }),
@@ -203,7 +203,7 @@ test('customer membership catalog returns only the selected branch options', asy
         queriedLocation = locationId;
         return {
           locationId,
-          locationName: 'Gymnasium Kemang',
+          locationName: 'Gymnasyum Kemang',
           packages: [{ id: 'package-2', name: 'Paket 12 Sesi' }],
           trainers: [{ id: 'trainer-2', name: 'Rani Putri', specialization: 'Mobility' }],
         };
@@ -214,7 +214,7 @@ test('customer membership catalog returns only the selected branch options', asy
   const options = await service.getMembershipOptions(customerUser, 'location-2');
 
   assert.equal(queriedLocation, 'location-2');
-  assert.equal(options.locationName, 'Gymnasium Kemang');
+  assert.equal(options.locationName, 'Gymnasyum Kemang');
   assert.deepEqual(options.packages, [
     { id: 'package-2', name: 'Paket 12 Sesi' },
   ]);
@@ -486,7 +486,7 @@ test('customer dashboard includes the latest membership request status', async (
           id: 'request-1',
           status: 'pending',
           locationId: 'location-1',
-          locationName: 'Gymnasium Bintaro',
+          locationName: 'Gymnasyum Bintaro',
           packageId: 'package-1',
           packageName: 'Paket 8 Sesi',
           trainerId: 'trainer-1',
@@ -501,7 +501,7 @@ test('customer dashboard includes the latest membership request status', async (
   const dashboard = await service.getDashboard(customerUser.id);
 
   assert.equal(dashboard.membershipRequest.status, 'pending');
-  assert.equal(dashboard.membershipRequest.locationName, 'Gymnasium Bintaro');
+  assert.equal(dashboard.membershipRequest.locationName, 'Gymnasyum Bintaro');
   assert.equal(dashboard.membershipRequest.packageName, 'Paket 8 Sesi');
   assert.equal(dashboard.membershipRequest.trainerName, 'Andi Wibowo');
   assert.equal(

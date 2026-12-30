@@ -1,27 +1,27 @@
 const recommendationFixtures = [
   {
     key: 'bintaro-ayu-lestari',
-    locationName: 'Gymnasium Bintaro',
+    locationName: 'Gymnasyum Bintaro',
     email: 'ayu.lestari.bintaro26@gmail.com',
   },
   {
     key: 'bintaro-dewi-anggraini',
-    locationName: 'Gymnasium Bintaro',
+    locationName: 'Gymnasyum Bintaro',
     email: 'dewi.anggraini.demo@gmail.com',
   },
   {
     key: 'bintaro-rina-kusuma',
-    locationName: 'Gymnasium Bintaro',
+    locationName: 'Gymnasyum Bintaro',
     email: 'rina.kusuma.demo@gmail.com',
   },
   {
     key: 'kemang-amelia-putri',
-    locationName: 'Gymnasium Kemang',
+    locationName: 'Gymnasyum Kemang',
     email: 'amelia.putri96@gmail.com',
   },
   {
     key: 'kemang-kevin-pratama',
-    locationName: 'Gymnasium Kemang',
+    locationName: 'Gymnasyum Kemang',
     email: 'kevin.pratama93@gmail.com',
   },
   {

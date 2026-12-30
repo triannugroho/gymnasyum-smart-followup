@@ -76,7 +76,16 @@ const eligibleScheduleConditions = `
         )
       )
     )
-    OR schedule.type = 'group_class'
+    OR (
+      schedule.type = 'group_class'
+      AND EXISTS (
+        SELECT 1
+        FROM schedule_members schedule_member
+        WHERE schedule_member.schedule_id = schedule.id
+          AND schedule_member.customer_id = customer.id
+          AND schedule_member.removed_at IS NULL
+      )
+    )
   )
   AND EXISTS (
     SELECT 1

@@ -12,14 +12,14 @@ const expectedPort = 5432;
 const confirmationFlag = '--confirm-local-gymnasyum-db';
 const sourceReference = 'local-customer-portal-schedule-fixtures';
 const locations = [
-  { name: 'Gymnasium Bintaro', fixtureLocation: 'Bintaro', slug: 'bintaro' },
-  { name: 'Gymnasium Kemang', fixtureLocation: 'Kemang', slug: 'kemang' },
-  { name: 'Gymnasyum Galaxy', fixtureLocation: 'Galaxy', slug: 'galaxy' },
+  { name: 'Gymnasyum Bintaro', slug: 'bintaro' },
+  { name: 'Gymnasyum Kemang', slug: 'kemang' },
+  { name: 'Gymnasyum Galaxy', slug: 'galaxy' },
 ];
 const scheduleSlots = [
-  { daysAhead: 2, startsAt: '09:00' },
-  { daysAhead: 4, startsAt: '17:30' },
-  { daysAhead: 6, startsAt: '11:00' },
+  { daysAhead: 1, startsAt: '09:00' },
+  { daysAhead: 3, startsAt: '17:30' },
+  { daysAhead: 5, startsAt: '11:00' },
 ];
 
 const isLoopbackAddress = (address) => (
@@ -113,12 +113,12 @@ const getBranchFixture = async (client, location) => {
     [gymLocationId],
   );
   const packageResult = await client.query(
-    `SELECT package.id, package.name
+    `SELECT package.id, package.name, package.usage_type
      FROM gym_location_packages mapping
      JOIN schedule_packages package
        ON package.id = mapping.package_id
        AND package.archived_at IS NULL
-       AND package.usage_type = 'group_class'
+       AND package.usage_type IN ('group_class', 'personal_training')
      WHERE mapping.gym_location_id = $1
        AND mapping.is_available = TRUE
      ORDER BY package.name, package.id`,
@@ -139,20 +139,34 @@ const getBranchFixture = async (client, location) => {
   const venueResult = await client.query(
     `SELECT id, name
      FROM schedule_locations
-     WHERE archived_at IS NULL
-     ORDER BY CASE WHEN name = $1 THEN 0 ELSE 1 END, name, id
+     WHERE name = $1 AND archived_at IS NULL
+     ORDER BY id
      LIMIT 1`,
-    [`Demo Studio ${location.fixtureLocation}`],
+    [location.name],
   );
-  const customerResult = await client.query(
-    `SELECT COUNT(DISTINCT customer.id)::int AS eligible_customer_count
+  const memberResult = await client.query(
+    `SELECT DISTINCT ON (customer.id)
+       customer.id,
+       customer.name,
+       membership.membership_package_id AS "packageId",
+       membership.membership_class_id AS "classId",
+       membership.trainer_id AS "trainerId",
+       package.name AS "packageName",
+       package.usage_type AS "packageType",
+       COALESCE(membership.session_quota, package.session_quota) AS "sessionQuota",
+       membership.membership_start::text AS "membershipStart",
+       membership.membership_end::text AS "membershipEnd"
      FROM customers customer
      JOIN customer_memberships membership
        ON membership.customer_id = customer.id
      JOIN schedule_packages package
        ON package.id = membership.membership_package_id
        AND package.archived_at IS NULL
-       AND package.usage_type = 'group_class'
+       AND package.usage_type IN ('group_class', 'personal_training')
+     JOIN gym_location_packages package_mapping
+       ON package_mapping.gym_location_id = membership.gym_location_id
+       AND package_mapping.package_id = package.id
+       AND package_mapping.is_available = TRUE
      WHERE customer.status = 'active'
        AND membership.gym_location_id = $1
        AND membership.status = 'active'
@@ -162,17 +176,36 @@ const getBranchFixture = async (client, location) => {
            <= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
        )
        AND membership.membership_end
-         >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date`,
+         >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+       AND (
+         membership.membership_class_id IS NULL
+         OR EXISTS (
+           SELECT 1
+           FROM gym_location_classes class_mapping
+           JOIN schedule_classes class
+             ON class.id = class_mapping.class_id
+             AND class.archived_at IS NULL
+           WHERE class_mapping.gym_location_id = membership.gym_location_id
+             AND class_mapping.class_id = membership.membership_class_id
+             AND class_mapping.is_available = TRUE
+         )
+       )
+     ORDER BY customer.id, membership.membership_end DESC,
+       membership.created_at DESC, membership.id DESC`,
     [gymLocationId],
   );
 
+  const hasGroupClassMembers = memberResult.rows.some(
+    (member) => member.packageType === 'group_class',
+  );
   if (
-    !classResult.rowCount
+    (hasGroupClassMembers && !classResult.rowCount)
     || !packageResult.rowCount
     || !trainerResult.rowCount
-    || customerResult.rows[0].eligible_customer_count === 0
+    || !venueResult.rowCount
+    || !memberResult.rowCount
   ) {
-    throw new Error(`Active class, package, trainer, and group-class memberships are required for ${location.name}.`);
+    throw new Error(`Active classes, packages, trainers, venue, and eligible memberships are required for ${location.name}.`);
   }
 
   return {
@@ -180,8 +213,8 @@ const getBranchFixture = async (client, location) => {
     classes: classResult.rows,
     packages: packageResult.rows,
     trainers: trainerResult.rows,
-    venue: venueResult.rows[0] || null,
-    eligibleCustomerCount: customerResult.rows[0].eligible_customer_count,
+    venue: venueResult.rows[0],
+    members: memberResult.rows,
   };
 };
 
@@ -190,140 +223,732 @@ const getStartTime = async (client, daysAhead, startsAt) => {
     `SELECT (
        ((NOW() AT TIME ZONE 'Asia/Jakarta')::date + $1::integer)
        + $2::time
-     ) AT TIME ZONE 'Asia/Jakarta' AS starts_at`,
+     ) AT TIME ZONE 'Asia/Jakarta' AS starts_at,
+       ((NOW() AT TIME ZONE 'Asia/Jakarta')::date + $1::integer)::text
+         AS starts_on`,
     [daysAhead, startsAt],
   );
-  return result.rows[0].starts_at;
+  return result.rows[0];
+};
+
+const countsTowardQuota = (branch, member, schedule) => (
+  schedule.gymLocationId === branch.gymLocationId
+  && schedule.type === member.packageType
+  && (
+    member.packageType !== 'group_class'
+    || member.classId == null
+    || schedule.classId === member.classId
+  )
+);
+
+const isFixtureBooking = (schedule) => (
+  schedule.sourceType === 'fixture'
+  && schedule.participantSourceType === 'fixture'
+);
+
+const matchesMemberMembership = (branch, member, schedule) => (
+  schedule.gymLocationId === branch.gymLocationId
+  && schedule.type === member.packageType
+  && schedule.packageType === member.packageType
+  && (
+    member.membershipStart == null
+    || member.membershipStart <= schedule.startsOn
+  )
+  && member.membershipEnd >= schedule.startsOn
+  && (
+    member.packageType !== 'group_class'
+    || (
+      schedule.classId != null
+        ? member.classId == null || schedule.classId === member.classId
+        : schedule.packageId === member.packageId
+    )
+  )
+  && (
+    member.packageType !== 'personal_training'
+    || schedule.packageId == null
+    || schedule.packageId === member.packageId
+  )
+);
+
+const getMemberScheduleUsage = async (client, branch, member) => {
+  const bookings = await client.query(
+    `SELECT DISTINCT schedule.id,
+       schedule.starts_at AS "startsAt",
+       schedule.ends_at AS "endsAt",
+       (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date::text AS "startsOn",
+       schedule.gym_location_id AS "gymLocationId",
+       schedule.type,
+       schedule.class_id AS "classId",
+       schedule.package_id AS "packageId",
+       schedule.customer_id AS "customerId",
+       schedule.source_type AS "sourceType",
+       CASE
+         WHEN schedule.customer_id = $1 THEN schedule.source_type
+         ELSE schedule_member.source_type
+       END AS "participantSourceType",
+       schedule_package.usage_type AS "packageType"
+     FROM schedules schedule
+     LEFT JOIN schedule_members schedule_member
+       ON schedule_member.schedule_id = schedule.id
+       AND schedule_member.customer_id = $1
+       AND schedule_member.removed_at IS NULL
+     LEFT JOIN schedule_packages schedule_package
+       ON schedule_package.id = schedule.package_id
+     WHERE schedule.status = 'scheduled'
+       AND schedule.deleted_at IS NULL
+       AND schedule.ends_at > NOW()
+       AND (
+         schedule.customer_id = $1
+         OR schedule_member.customer_id = $1
+       )
+     ORDER BY schedule.starts_at, schedule.id`,
+    [member.id],
+  );
+  const attendance = await client.query(
+    `SELECT COUNT(DISTINCT attendance.id)::int AS count
+     FROM attendances attendance
+     JOIN schedules schedule ON schedule.id = attendance.schedule_id
+     JOIN schedule_packages schedule_package
+       ON schedule_package.id = schedule.package_id
+     WHERE attendance.customer_id = $1
+       AND attendance.status IN ('present', 'late')
+       AND schedule.gym_location_id = $2
+       AND schedule.type = $3
+       AND schedule_package.usage_type = $3
+       AND (
+         $3 <> 'group_class'
+         OR $4::uuid IS NULL
+         OR schedule.class_id = $4
+       )
+       AND (
+         $5::date IS NULL
+         OR (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date >= $5
+       )
+       AND (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date <= $6`,
+    [
+      member.id,
+      branch.gymLocationId,
+      member.packageType,
+      member.classId,
+      member.membershipStart,
+      member.membershipEnd,
+    ],
+  );
+  return {
+    bookings: bookings.rows,
+    quotaBookings: bookings.rows.filter(
+      (schedule) => countsTowardQuota(branch, member, schedule),
+    ),
+    completedSessions: attendance.rows[0].count,
+  };
+};
+
+const scheduleOverlaps = (startsAt, endsAt, existing) => (
+  new Date(startsAt) < new Date(existing.endsAt)
+  && new Date(endsAt) > new Date(existing.startsAt)
+);
+
+const removeFixtureBooking = async (client, memberId, schedule) => {
+  const memberLink = await client.query(
+    `UPDATE schedule_members
+     SET removed_at = NOW()
+     WHERE schedule_id = $1
+       AND customer_id = $2
+       AND removed_at IS NULL
+       AND source_type = 'fixture'`,
+    [schedule.id, memberId],
+  );
+  let scheduleLink = null;
+  if (schedule.customerId === memberId) {
+    scheduleLink = await client.query(
+      `UPDATE schedules
+       SET customer_id = NULL,
+           status = CASE
+             WHEN type = 'personal_training'
+               AND NOT EXISTS (
+                 SELECT 1
+                 FROM schedule_members member
+                 WHERE member.schedule_id = schedules.id
+                   AND member.removed_at IS NULL
+               )
+             THEN 'cancelled'
+             ELSE status
+           END,
+           updated_at = NOW()
+       WHERE id = $1
+         AND customer_id = $2
+         AND source_type = 'fixture'
+       RETURNING id`,
+      [schedule.id, memberId],
+    );
+  }
+  if (!memberLink.rowCount && !scheduleLink?.rowCount) {
+    throw new Error(`Could not remove stale fixture booking ${schedule.id}.`);
+  }
+};
+
+const reconcileFixtureBookings = async (
+  client,
+  branch,
+  member,
+  usage,
+  setOperation,
+) => {
+  const remainingQuota = member.sessionQuota === null
+    ? Number.POSITIVE_INFINITY
+    : Math.max(0, member.sessionQuota - usage.completedSessions);
+  const orderedBookings = [...usage.bookings].sort((left, right) => (
+    Number(isFixtureBooking(left)) - Number(isFixtureBooking(right))
+    || new Date(left.startsAt) - new Date(right.startsAt)
+  ));
+  const retained = [];
+  const removals = [];
+  let retainedQuotaBookings = 0;
+
+  for (const schedule of orderedBookings) {
+    const fixtureBooking = isFixtureBooking(schedule);
+    const quotaBooking = countsTowardQuota(branch, member, schedule);
+    const invalidMembership = !matchesMemberMembership(
+      branch,
+      member,
+      schedule,
+    );
+    const overlapsExisting = retained.some((other) => (
+      scheduleOverlaps(schedule.startsAt, schedule.endsAt, other)
+    ));
+    const exceedsQuota = quotaBooking
+      && retainedQuotaBookings >= remainingQuota;
+    if (invalidMembership || overlapsExisting || exceedsQuota) {
+      if (!fixtureBooking) {
+        throw new Error(
+          `A non-fixture booking violates membership, overlap, or quota rules for member ${member.id}.`,
+        );
+      }
+      removals.push(schedule);
+      continue;
+    }
+
+    retained.push(schedule);
+    if (quotaBooking) retainedQuotaBookings += 1;
+  }
+
+  for (const schedule of removals) {
+    setOperation(`reconcile_${schedule.id}`);
+    await removeFixtureBooking(client, member.id, schedule);
+  }
 };
 
 const upsertSchedule = async (
   client,
   location,
   branch,
+  adminId,
+  member,
+  classFixture,
   slot,
   index,
   setOperation,
 ) => {
-  const classFixture = branch.classes[index % branch.classes.length];
-  const packageFixture = branch.packages[index % branch.packages.length];
-  const trainerFixture = branch.trainers[index % branch.trainers.length];
-  const marker = `[LOCAL-CUSTOMER-PORTAL] ${location.slug}-class-${index + 1}`;
-  setOperation(`timestamp_${location.slug}_${index + 1}`);
-  const startsAt = await getStartTime(client, slot.daysAhead, slot.startsAt);
-  const values = [
-    classFixture.name,
-    marker,
-    trainerFixture.name,
-    branch.venue?.name || location.name,
-    startsAt,
-    classFixture.id,
-    packageFixture.id,
-    trainerFixture.id,
-    branch.venue?.id || null,
-    branch.gymLocationId,
-  ];
-  setOperation(`find_${location.slug}_schedule_${index + 1}`);
+  const packageFixture = branch.packages.find(
+    (item) => item.id === member.packageId,
+  );
+  const type = member.packageType;
+  const classId = type === 'group_class' ? classFixture.id : null;
+  const markerMember = type === 'personal_training' ? member.id : 'group';
+  const marker = [
+    '[LOCAL-CUSTOMER-PORTAL]',
+    location.slug,
+    type,
+    markerMember,
+    classId || 'no-class',
+    member.packageId,
+    `slot-${index + 1}`,
+  ].join('-');
+  const title = type === 'group_class'
+    ? classFixture.name
+    : packageFixture.name;
+  const { starts_at: startsAt } = await getStartTime(
+    client,
+    slot.daysAhead,
+    slot.startsAt,
+  );
+  const endsAt = new Date(new Date(startsAt).getTime() + 60 * 60 * 1000);
+  setOperation(`find_${location.slug}_${type}_slot_${index + 1}`);
   const existing = await client.query(
     `SELECT id
      FROM schedules
-     WHERE gym_location_id = $1
-       AND description = $2
+     WHERE gym_location_id = $1 AND description = $2
      ORDER BY created_at, id
      LIMIT 1
      FOR UPDATE`,
     [branch.gymLocationId, marker],
   );
+  const trainerResult = await client.query(
+    `SELECT trainer.id, trainer.name
+     FROM gym_location_trainers mapping
+     JOIN schedule_trainers trainer
+       ON trainer.id = mapping.trainer_id
+       AND trainer.is_active = TRUE
+       AND trainer.archived_at IS NULL
+     WHERE mapping.gym_location_id = $1
+       AND mapping.is_available = TRUE
+       AND NOT EXISTS (
+         SELECT 1
+         FROM schedules occupied
+         WHERE occupied.trainer_id = trainer.id
+           AND occupied.id IS DISTINCT FROM $2
+           AND occupied.status = 'scheduled'
+           AND occupied.deleted_at IS NULL
+           AND occupied.starts_at < $4::timestamptz
+           AND occupied.ends_at > $3::timestamptz
+       )
+     ORDER BY (trainer.id = $5) DESC, trainer.name, trainer.id
+     LIMIT 1`,
+    [
+      branch.gymLocationId,
+      existing.rows[0]?.id || null,
+      startsAt,
+      endsAt,
+      member.trainerId,
+    ],
+  );
+  if (!trainerResult.rowCount) {
+    throw new Error(
+      `No available trainer for ${location.name} at ${startsAt}.`,
+    );
+  }
+  const trainerFixture = trainerResult.rows[0];
+  const values = [
+    title,
+    marker,
+    type,
+    type === 'personal_training' ? member.id : null,
+    trainerFixture.name,
+    branch.venue.name,
+    startsAt,
+    classId,
+    member.packageId,
+    trainerFixture.id,
+    branch.venue.id,
+    branch.gymLocationId,
+  ];
 
   if (existing.rowCount) {
-    setOperation(`update_${location.slug}_schedule_${index + 1}`);
+    setOperation(`update_${location.slug}_${type}_slot_${index + 1}`);
     const result = await client.query(
       `UPDATE schedules
-       SET title = $1, description = $2, type = 'group_class',
-           trainer_name = $3, location = $4, starts_at = $5::timestamptz,
-           ends_at = $5::timestamptz + INTERVAL '60 minutes', status = 'scheduled',
-           reminder_2h_enabled = FALSE, class_id = $6, package_id = $7,
-           trainer_id = $8, location_id = $9, gym_location_id = $10,
+       SET title = $1, description = $2, type = $3, customer_id = $4,
+           trainer_name = $5, location = $6, starts_at = $7::timestamptz,
+           ends_at = $7::timestamptz + INTERVAL '60 minutes',
+           status = 'scheduled', reminder_2h_enabled = FALSE,
+           class_id = $8, package_id = $9, trainer_id = $10,
+           location_id = $11, gym_location_id = $12, created_by = $13,
            deleted_at = NULL, updated_at = NOW()
-       WHERE id = $11
+       WHERE id = $14
        RETURNING id`,
-      [...values, existing.rows[0].id],
+      [...values, adminId, existing.rows[0].id],
     );
-    return result.rows[0].id;
+    return {
+      id: result.rows[0].id,
+      startsAt,
+      endsAt: new Date(new Date(startsAt).getTime() + 60 * 60 * 1000),
+    };
   }
 
-  setOperation(`insert_${location.slug}_schedule_${index + 1}`);
+  setOperation(`insert_${location.slug}_${type}_slot_${index + 1}`);
   const result = await client.query(
     `INSERT INTO schedules (
-       title, description, type, trainer_name, location, starts_at, ends_at,
-       status, reminder_2h_enabled, created_by, class_id, package_id,
-       trainer_id, location_id, gym_location_id
+       title, description, type, customer_id, trainer_name, location,
+       starts_at, ends_at, status, reminder_2h_enabled, created_by,
+       class_id, package_id, trainer_id, location_id, gym_location_id
      )
      VALUES (
-       $1, $2, 'group_class', $3, $4, $5::timestamptz,
-       $5::timestamptz + INTERVAL '60 minutes',
-       'scheduled', FALSE, NULL, $6, $7, $8, $9, $10
+       $1, $2, $3, $4, $5, $6, $7::timestamptz,
+       $7::timestamptz + INTERVAL '60 minutes',
+       'scheduled', FALSE, $13, $8, $9, $10, $11, $12
      )
      RETURNING id`,
-    values,
+    [...values, adminId],
   );
-  return result.rows[0].id;
+  if (!result.rows[0]?.id) {
+    throw new Error('Schedule insert did not return an ID.');
+  }
+  return {
+    id: result.rows[0].id,
+    startsAt,
+    endsAt: new Date(new Date(startsAt).getTime() + 60 * 60 * 1000),
+  };
+};
+
+const reconcileFixtureTrainerConflicts = async (client, setOperation) => {
+  const locationsResult = await client.query(
+    `SELECT id
+     FROM gym_locations
+     WHERE name = ANY($1::text[]) AND status = 'active'`,
+    [locations.map((location) => location.name)],
+  );
+  if (locationsResult.rowCount !== locations.length) {
+    throw new Error('Expected all local schedule fixture branches to be active.');
+  }
+  const locationIds = locationsResult.rows.map((location) => location.id);
+  const conflicts = await client.query(
+    `SELECT schedule.id, schedule.gym_location_id, schedule.trainer_id,
+       schedule.starts_at, schedule.ends_at
+     FROM schedules schedule
+     WHERE schedule.gym_location_id = ANY($1::uuid[])
+       AND schedule.source_type = 'fixture'
+       AND schedule.status = 'scheduled'
+       AND schedule.deleted_at IS NULL
+       AND schedule.starts_at > NOW()
+       AND EXISTS (
+         SELECT 1
+         FROM schedules occupied
+         WHERE occupied.id <> schedule.id
+           AND occupied.trainer_id = schedule.trainer_id
+           AND occupied.status = 'scheduled'
+           AND occupied.deleted_at IS NULL
+           AND occupied.starts_at < schedule.ends_at
+           AND occupied.ends_at > schedule.starts_at
+       )
+     ORDER BY schedule.starts_at, schedule.id
+     FOR UPDATE OF schedule`,
+    [locationIds],
+  );
+  let reconciled = 0;
+  for (const schedule of conflicts.rows) {
+    setOperation(`reconcile_trainer_${schedule.id}`);
+    const trainerResult = await client.query(
+      `SELECT trainer.id, trainer.name
+       FROM gym_location_trainers mapping
+       JOIN schedule_trainers trainer
+         ON trainer.id = mapping.trainer_id
+         AND trainer.is_active = TRUE
+         AND trainer.archived_at IS NULL
+       WHERE mapping.gym_location_id = $1
+         AND mapping.is_available = TRUE
+         AND NOT EXISTS (
+           SELECT 1
+           FROM schedules occupied
+           WHERE occupied.trainer_id = trainer.id
+             AND occupied.id <> $2
+             AND occupied.status = 'scheduled'
+             AND occupied.deleted_at IS NULL
+             AND occupied.starts_at < $4::timestamptz
+             AND occupied.ends_at > $3::timestamptz
+         )
+       ORDER BY (trainer.id = $5) DESC, trainer.name, trainer.id
+       LIMIT 1`,
+      [
+        schedule.gym_location_id,
+        schedule.id,
+        schedule.starts_at,
+        schedule.ends_at,
+        schedule.trainer_id,
+      ],
+    );
+    if (!trainerResult.rowCount) {
+      throw new Error(
+        `No available trainer for fixture schedule ${schedule.id}.`,
+      );
+    }
+    const trainer = trainerResult.rows[0];
+    if (trainer.id === schedule.trainer_id) continue;
+    await client.query(
+      `UPDATE schedules
+       SET trainer_id = $1, trainer_name = $2, updated_at = NOW()
+       WHERE id = $3`,
+      [trainer.id, trainer.name, schedule.id],
+    );
+    reconciled += 1;
+  }
+  const remainingConflicts = await client.query(
+    `SELECT COUNT(*)::int AS count
+     FROM schedules schedule
+     WHERE schedule.gym_location_id = ANY($1::uuid[])
+       AND schedule.source_type = 'fixture'
+       AND schedule.status = 'scheduled'
+       AND schedule.deleted_at IS NULL
+       AND schedule.starts_at > NOW()
+       AND EXISTS (
+         SELECT 1
+         FROM schedules occupied
+         WHERE occupied.id <> schedule.id
+           AND occupied.trainer_id = schedule.trainer_id
+           AND occupied.status = 'scheduled'
+           AND occupied.deleted_at IS NULL
+           AND occupied.starts_at < schedule.ends_at
+           AND occupied.ends_at > schedule.starts_at
+       )`,
+    [locationIds],
+  );
+  if (Number(remainingConflicts.rows[0].count) > 0) {
+    throw new Error('Overlapping fixture trainer assignments remain.');
+  }
+  return reconciled;
 };
 
 const seedSchedules = async (client, setOperation) => {
-  const seeded = [];
-  const branchMembershipCounts = new Map();
+  const seeded = new Set();
+  const branchSummaries = [];
+  let scheduledMembers = 0;
+  let reconciledTrainerAssignments;
+  const adminResult = await client.query(
+    `SELECT id
+     FROM users
+     WHERE role = 'admin' AND is_active = TRUE
+     ORDER BY id
+     LIMIT 1`,
+  );
+  if (!adminResult.rowCount) {
+    throw new Error('Local schedule fixtures require an active Admin user.');
+  }
+  const adminId = adminResult.rows[0].id;
   for (const location of locations) {
     setOperation(`load_${location.slug}_fixtures`);
     const branch = await getBranchFixture(client, location);
-    branchMembershipCounts.set(location.name, branch.eligibleCustomerCount);
-    for (const [index, slot] of scheduleSlots.entries()) {
-      setOperation(`upsert_${location.slug}_schedule_${index + 1}`);
-      const scheduleId = await upsertSchedule(
+    for (const member of branch.members) {
+      const classFixture = member.packageType === 'group_class'
+        ? member.classId
+          ? branch.classes.find((item) => item.id === member.classId)
+          : branch.classes[
+            [...member.id].reduce((total, character) => (
+              total + character.charCodeAt(0)
+            ), 0) % branch.classes.length
+          ]
+        : branch.classes[0];
+      const membership = {
+        ...member,
+        sessionQuota: member.sessionQuota === null
+          ? null
+          : Number(member.sessionQuota),
+      };
+      let usage = await getMemberScheduleUsage(client, branch, membership);
+      await reconcileFixtureBookings(
         client,
-        location,
         branch,
-        slot,
-        index,
-        setOperation,
+        membership,
+        usage,
+        (step) => setOperation(`${location.slug}_${step}`),
       );
-      seeded.push(scheduleId);
+      usage = await getMemberScheduleUsage(client, branch, membership);
+      const remaining = membership.sessionQuota === null
+        ? scheduleSlots.length
+        : Math.max(
+          0,
+          membership.sessionQuota
+            - usage.completedSessions
+            - usage.quotaBookings.length,
+        );
+      let additionalSlots = Math.min(scheduleSlots.length, remaining);
+      let memberScheduleCount = usage.bookings.length;
+      for (const [index, slot] of scheduleSlots.entries()) {
+        if (additionalSlots === 0) break;
+        const { starts_at: startsAt, starts_on: startsOn } = await getStartTime(
+          client,
+          slot.daysAhead,
+          slot.startsAt,
+        );
+        if (
+          (membership.membershipStart
+            && membership.membershipStart > startsOn)
+          || membership.membershipEnd < startsOn
+        ) continue;
+        const endsAt = new Date(new Date(startsAt).getTime() + 60 * 60 * 1000);
+        const existingAtCandidate = usage.bookings.find((schedule) => (
+          schedule.gymLocationId === branch.gymLocationId
+          && schedule.type === membership.packageType
+          && schedule.packageId === membership.packageId
+          && (
+            membership.packageType !== 'group_class'
+            || schedule.classId === classFixture.id
+          )
+          && new Date(schedule.startsAt).getTime() === new Date(startsAt).getTime()
+        ));
+        if (existingAtCandidate) {
+          await client.query(
+            `INSERT INTO schedule_members (schedule_id, customer_id)
+             VALUES ($1, $2)
+             ON CONFLICT (schedule_id, customer_id) WHERE removed_at IS NULL
+             DO UPDATE SET removed_at = NULL`,
+            [existingAtCandidate.id, membership.id],
+          );
+          continue;
+        }
+        if (usage.bookings.some((schedule) => (
+          scheduleOverlaps(startsAt, endsAt, schedule)
+        ))) continue;
+        setOperation(`upsert_${location.slug}_${membership.packageType}_slot_${index + 1}`);
+        const schedule = await upsertSchedule(
+          client,
+          location,
+          branch,
+          adminId,
+          membership,
+          classFixture,
+          slot,
+          index,
+          setOperation,
+        );
+        await client.query(
+          `INSERT INTO schedule_members (schedule_id, customer_id)
+           VALUES ($1, $2)
+           ON CONFLICT (schedule_id, customer_id) WHERE removed_at IS NULL
+           DO UPDATE SET removed_at = NULL`,
+          [schedule.id, membership.id],
+        );
+        seeded.add(schedule.id);
+        usage.bookings.push(schedule);
+        usage.quotaBookings.push({
+          ...schedule,
+          gymLocationId: branch.gymLocationId,
+          type: membership.packageType,
+          classId: membership.packageType === 'group_class'
+            ? classFixture.id
+            : null,
+          packageId: membership.packageId,
+          packageType: membership.packageType,
+        });
+        memberScheduleCount += 1;
+        scheduledMembers += 1;
+        additionalSlots -= 1;
+      }
+      member.scheduleCount = memberScheduleCount;
+    }
+    branchSummaries.push({
+      name: location.name,
+      eligibleMembers: branch.members.length,
+      membersWithSchedules: branch.members.filter(
+        (member) => member.scheduleCount > 0,
+      ).length,
+    });
+  }
+
+  reconciledTrainerAssignments = await reconcileFixtureTrainerConflicts(
+    client,
+    setOperation,
+  );
+
+  for (const location of locations) {
+    const branch = await getBranchFixture(client, location);
+    for (const member of branch.members) {
+      setOperation(`verify_${location.slug}_member_schedules`);
+      const usage = await getMemberScheduleUsage(client, branch, member);
+      const remainingQuota = member.sessionQuota == null
+        ? Number.POSITIVE_INFINITY
+        : Math.max(
+          0,
+          Number(member.sessionQuota) - usage.completedSessions,
+        );
+      if (usage.quotaBookings.length > remainingQuota) {
+        throw new Error(
+          `Future schedule quota exceeded for member ${member.id}: `
+          + `${usage.quotaBookings.length} upcoming > `
+          + `${remainingQuota} remaining sessions.`,
+        );
+      }
+      const overlappingPair = usage.bookings.flatMap((schedule, index) => (
+        usage.bookings.slice(index + 1).map((other) => [schedule, other])
+      )).find(([schedule, other]) => (
+        scheduleOverlaps(schedule.startsAt, schedule.endsAt, other)
+      ));
+      if (overlappingPair) {
+        const [first, second] = overlappingPair;
+        throw new Error(
+          `Overlapping schedules for member ${member.id}: `
+          + `${first.id} (${new Date(first.startsAt).toISOString()} - `
+          + `${new Date(first.endsAt).toISOString()}) and `
+          + `${second.id} (${new Date(second.startsAt).toISOString()} - `
+          + `${new Date(second.endsAt).toISOString()}).`,
+        );
+      }
+      const remaining = member.sessionQuota == null
+        ? 1
+        : Number(member.sessionQuota) - usage.completedSessions;
+      const { starts_on: firstFixtureDate } = await getStartTime(
+        client,
+        scheduleSlots[0].daysAhead,
+        scheduleSlots[0].startsAt,
+      );
+      const hasFutureFixtureWindow = member.membershipEnd >= firstFixtureDate;
+      if (
+        remaining > 0
+        && hasFutureFixtureWindow
+        && usage.quotaBookings.length === 0
+      ) {
+        throw new Error(`No upcoming schedule was created for eligible member ${member.id}.`);
+      }
     }
   }
 
   setOperation('verify_schedule_fixtures');
   const verification = await client.query(
-    `SELECT location.name,
-       COUNT(DISTINCT schedule.id)::int AS schedule_count
-     FROM gym_locations location
-     LEFT JOIN schedules schedule
-       ON schedule.gym_location_id = location.id
-       AND schedule.description LIKE '[LOCAL-CUSTOMER-PORTAL]%'
-       AND schedule.status = 'scheduled'
-       AND schedule.deleted_at IS NULL
-       AND schedule.starts_at > NOW()
-     WHERE location.name = ANY($1::text[])
-       AND location.status = 'active'
-     GROUP BY location.name
-     ORDER BY location.name`,
-    [locations.map(({ name }) => name)],
+    `WITH participants AS (
+       SELECT schedule.id, member.customer_id, schedule.type,
+         schedule.class_id, schedule.package_id, schedule.gym_location_id,
+         schedule.starts_at
+       FROM schedules schedule
+       JOIN schedule_members member
+         ON member.schedule_id = schedule.id
+         AND member.removed_at IS NULL
+       WHERE schedule.status = 'scheduled'
+         AND schedule.deleted_at IS NULL
+         AND schedule.starts_at > NOW()
+       UNION
+       SELECT schedule.id, schedule.customer_id, schedule.type,
+         schedule.class_id, schedule.package_id, schedule.gym_location_id,
+         schedule.starts_at
+       FROM schedules schedule
+       WHERE schedule.customer_id IS NOT NULL
+         AND schedule.status = 'scheduled'
+         AND schedule.deleted_at IS NULL
+         AND schedule.starts_at > NOW()
+     )
+     SELECT COUNT(*)::int AS invalid_booking_count
+     FROM participants booking
+     LEFT JOIN LATERAL (
+       SELECT membership.*
+       FROM customer_memberships membership
+       WHERE membership.customer_id = booking.customer_id
+         AND membership.status = 'active'
+         AND membership.gym_location_id = booking.gym_location_id
+         AND (
+           membership.membership_start IS NULL
+           OR membership.membership_start
+             <= (booking.starts_at AT TIME ZONE 'Asia/Jakarta')::date
+         )
+         AND membership.membership_end
+           >= (booking.starts_at AT TIME ZONE 'Asia/Jakarta')::date
+       ORDER BY membership.membership_end DESC,
+         membership.created_at DESC, membership.id DESC
+       LIMIT 1
+     ) membership ON TRUE
+     LEFT JOIN schedule_packages package
+       ON package.id = membership.membership_package_id
+     LEFT JOIN schedule_packages schedule_package
+       ON schedule_package.id = booking.package_id
+     WHERE membership.id IS NULL
+       OR schedule_package.usage_type IS DISTINCT FROM booking.type
+       OR (booking.type = 'group_class'
+         AND (
+           package.usage_type <> 'group_class'
+           OR (
+             membership.membership_class_id IS NOT NULL
+             AND booking.class_id
+               IS DISTINCT FROM membership.membership_class_id
+           )
+         ))
+       OR (booking.type = 'personal_training'
+         AND package.usage_type <> 'personal_training')`,
   );
-  if (
-    verification.rowCount !== locations.length
-    || verification.rows.some(
-      (branch) => branch.schedule_count < scheduleSlots.length
-        || branchMembershipCounts.get(branch.name) < 1,
-    )
-  ) {
-    throw new Error('Upcoming Customer Portal schedule fixture verification failed.');
+  if (Number(verification.rows[0].invalid_booking_count) !== 0) {
+    throw new Error('Branch or package schedule fixture verification failed.');
   }
 
   return {
-    schedules: seeded.length,
-    branches: verification.rows.map((branch) => ({
-      name: branch.name,
-      schedules: branch.schedule_count,
-      eligibleGroupClassMembers: branchMembershipCounts.get(branch.name),
-    })),
+    schedules: seeded.size,
+    scheduledMembers,
+    reconciledTrainerAssignments,
+    branches: branchSummaries,
   };
 };
 
@@ -413,6 +1038,7 @@ const run = async () => {
       serverPort: target.server_port,
       serverVersion: target.server_version,
       seededSchedules: result.schedules,
+      reconciledTrainerAssignments: result.reconciledTrainerAssignments,
       branchCounts: result.branches,
     }, null, 2));
   } catch (error) {
@@ -429,8 +1055,19 @@ run().catch((error) => {
     message: 'Local Customer Portal schedule fixtures failed.',
     operation: error.fixtureOperation || 'target_validation',
     code: error.code || 'fixture_error',
+    ...(!error.code
+      ? { errorName: error.name, reason: error.message }
+      : {}),
     ...(['42P08', '42P18'].includes(error.code)
       ? { reason: error.message, position: error.position }
+      : {}),
+    ...(error.code === '23502'
+      ? {
+        reason: error.message,
+        schema: error.schema,
+        table: error.table,
+        column: error.column,
+      }
       : {}),
   }));
   process.exitCode = 1;

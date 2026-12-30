@@ -17,8 +17,8 @@ const membersPerBranch = 8;
 const attendanceHistoryDays = 14;
 const minimumHistoryVisits = membersPerBranch * attendanceHistoryDays;
 const locations = [
-  { name: 'Gymnasium Bintaro' },
-  { name: 'Gymnasium Kemang' },
+  { name: 'Gymnasyum Bintaro' },
+  { name: 'Gymnasyum Kemang' },
   { name: 'Gymnasyum Galaxy' },
 ];
 

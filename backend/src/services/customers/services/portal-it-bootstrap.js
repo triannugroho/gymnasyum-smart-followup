@@ -404,7 +404,10 @@ const insertCustomerPortalFixtures = async (client) => {
   `);
   const locationA = (await client.query(
     `SELECT id FROM public.gym_locations
-     WHERE name = 'Gymnasium Bintaro' AND status = 'active'`,
+     WHERE name = ANY($1::text[]) AND status = 'active'
+     ORDER BY CASE WHEN name = 'Gymnasyum Bintaro' THEN 0 ELSE 1 END
+     LIMIT 1`,
+    [['Gymnasyum Bintaro', 'Gymnasium Bintaro']],
   )).rows[0];
   if (!locationA) throw new Error('Default test location missing');
 

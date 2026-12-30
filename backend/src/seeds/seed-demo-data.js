@@ -18,16 +18,25 @@ import {
 const primaryDatabaseName = 'gymnasyum_db';
 const primaryDatabaseConfirmationVariable = 'GYMNASIUM_PRIMARY_DATABASE_CONFIRM';
 const officialGymLocations = [
-  { name: 'Gymnasium Bintaro', slug: 'bintaro' },
-  { name: 'Gymnasium Kemang', slug: 'kemang' },
+  { name: 'Gymnasyum Bintaro', slug: 'bintaro' },
+  { name: 'Gymnasyum Kemang', slug: 'kemang' },
   { name: 'Gymnasyum Galaxy', slug: 'galaxy' },
 ];
 const demoVenueNames = [
-  'Demo Studio Bintaro',
-  'Demo Studio Kemang',
+  'Gymnasyum Bintaro',
+  'Gymnasyum Kemang',
   'Gymnasyum Galaxy',
 ];
-const legacyGalaxyVenueName = 'Demo Studio Galaxy';
+const legacyVenueNames = [
+  { oldName: 'Demo Studio Bintaro', newName: 'Gymnasyum Bintaro' },
+  { oldName: 'Demo Studio Kemang', newName: 'Gymnasyum Kemang' },
+  { oldName: 'Demo Studio Galaxy', newName: 'Gymnasyum Galaxy' },
+];
+const legacyGymLocationNames = [
+  { oldName: 'Gymnasium Bintaro', newName: 'Gymnasyum Bintaro' },
+  { oldName: 'Gymnasium Kemang', newName: 'Gymnasyum Kemang' },
+  { oldName: 'Gymnasium Galaxy', newName: 'Gymnasyum Galaxy' },
+];
 
 const legacyDemoMembers = [
   { name: 'Nanda Putri', phone: '081273846195', lastVisitDays: null, recentVisits: 0, endDays: 90, pendingReminders: 2 },
@@ -159,6 +168,29 @@ const requireVerifiedDemoDatabase = async (client) => {
 };
 
 const ensureGymLocations = async (client) => {
+  for (const { oldName, newName } of legacyGymLocationNames) {
+    await client.query(
+      `UPDATE gym_locations old_location
+       SET name = $2, updated_at = NOW()
+       WHERE old_location.name = $1
+         AND NOT EXISTS (
+           SELECT 1 FROM gym_locations current_location
+           WHERE current_location.name = $2
+         )`,
+      [oldName, newName],
+    );
+    const remainingLegacyLocation = await client.query(
+      `SELECT EXISTS (
+         SELECT 1 FROM gym_locations WHERE name = $1
+       ) AS exists`,
+      [oldName],
+    );
+    if (remainingLegacyLocation.rows[0].exists) {
+      throw new Error(
+        `Both legacy and official gym locations exist for ${newName}; reconcile them before seeding.`,
+      );
+    }
+  }
   for (const location of officialGymLocations) {
     await client.query(
       `INSERT INTO gym_locations (name)
@@ -204,55 +236,58 @@ const selectExistingDemoUsers = async (client, gymLocations) => {
 };
 
 const ensureScheduleMasters = async (client) => {
-  const legacyGalaxyVenue = await client.query(
-    `SELECT id
-     FROM schedule_locations
-     WHERE name = $1 AND archived_at IS NULL
-     ORDER BY id
-     LIMIT 1
-     FOR UPDATE`,
-    [legacyGalaxyVenueName],
-  );
-
-  if (legacyGalaxyVenue.rowCount) {
-    const galaxyVenue = await client.query(
-      `SELECT id
+  for (const { oldName, newName } of legacyVenueNames) {
+    const legacyVenues = await client.query(
+      `SELECT id, archived_at AS "archivedAt"
        FROM schedule_locations
-       WHERE name = $1 AND archived_at IS NULL
-       ORDER BY id
-       LIMIT 1
+       WHERE name = $1
+       ORDER BY archived_at NULLS FIRST, id
        FOR UPDATE`,
-      ['Gymnasyum Galaxy'],
+      [oldName],
     );
-    const legacyVenueId = legacyGalaxyVenue.rows[0].id;
-
-    if (galaxyVenue.rowCount) {
+    const officialVenue = await client.query(
+      `SELECT id FROM schedule_locations
+       WHERE name = $1 AND archived_at IS NULL
+       ORDER BY id LIMIT 1 FOR UPDATE`,
+      [newName],
+    );
+    if (officialVenue.rowCount && legacyVenues.rowCount) {
       await client.query(
         `UPDATE schedules
          SET location_id = $1, location = $2, updated_at = NOW()
-         WHERE location_id = $3`,
-        [galaxyVenue.rows[0].id, 'Gymnasyum Galaxy', legacyVenueId],
+         WHERE location_id = ANY($3::uuid[])`,
+        [officialVenue.rows[0].id, newName, legacyVenues.rows.map(({ id }) => id)],
       );
       await client.query(
         `UPDATE schedule_locations
-         SET archived_at = COALESCE(archived_at, NOW()), updated_at = NOW()
-         WHERE id = $1`,
-        [legacyVenueId],
+         SET name = $2, archived_at = COALESCE(archived_at, NOW()),
+             updated_at = NOW()
+         WHERE id = ANY($1::uuid[])`,
+        [legacyVenues.rows.map(({ id }) => id), newName],
       );
-    } else {
+    } else if (!officialVenue.rowCount && legacyVenues.rowCount) {
+      const activeLegacyVenue = legacyVenues.rows.find(
+        (venue) => venue.archivedAt === null,
+      );
+      const venueToRename = activeLegacyVenue || legacyVenues.rows[0];
       await client.query(
         `UPDATE schedule_locations
          SET name = $1, updated_at = NOW()
-         WHERE id = $2`,
-        ['Gymnasyum Galaxy', legacyVenueId],
+         WHERE name = $2`,
+        [newName, oldName],
       );
       await client.query(
         `UPDATE schedules
          SET location = $1, updated_at = NOW()
          WHERE location_id = $2 AND location = $3`,
-        ['Gymnasyum Galaxy', legacyVenueId, legacyGalaxyVenueName],
+        [newName, venueToRename.id, oldName],
       );
     }
+    await client.query(
+      `UPDATE schedules SET location = $2, updated_at = NOW()
+       WHERE location = $1`,
+      [oldName, newName],
+    );
   }
 
   for (const name of demoVenueNames) {
@@ -270,24 +305,27 @@ const ensureScheduleMasters = async (client) => {
      ORDER BY name`,
   );
   const venues = await client.query(
-    `SELECT id, name FROM schedule_locations
-     WHERE archived_at IS NULL ORDER BY name`,
+    `SELECT id FROM schedule_locations
+     WHERE name = ANY($1::text[]) AND archived_at IS NULL`,
+    [demoVenueNames],
   );
-  if (!packages.rowCount || !venues.rowCount) {
+  if (!packages.rowCount || venues.rowCount !== demoVenueNames.length) {
     throw new Error('Schedule demo data requires package and venue master data.');
   }
-  return {
-    packages: packages.rows,
-    venues: venues.rows,
-  };
 };
 
-const getBranchScheduleMasters = async (client, gymLocationId) => {
+const getBranchScheduleMasters = async (
+  client,
+  gymLocationId,
+  venueName,
+) => {
   const classes = await client.query(
     `SELECT class.id, class.name
      FROM gym_location_classes mapping
      JOIN schedule_classes class ON class.id = mapping.class_id
-     WHERE mapping.gym_location_id = $1 AND class.archived_at IS NULL
+     WHERE mapping.gym_location_id = $1
+       AND mapping.is_available = TRUE
+       AND class.archived_at IS NULL
      ORDER BY class.name`,
     [gymLocationId],
   );
@@ -295,7 +333,9 @@ const getBranchScheduleMasters = async (client, gymLocationId) => {
     `SELECT package.id, package.name, package.usage_type
      FROM gym_location_packages mapping
      JOIN schedule_packages package ON package.id = mapping.package_id
-     WHERE mapping.gym_location_id = $1 AND package.archived_at IS NULL
+     WHERE mapping.gym_location_id = $1
+       AND mapping.is_available = TRUE
+       AND package.archived_at IS NULL
      ORDER BY package.name`,
     [gymLocationId],
   );
@@ -303,9 +343,19 @@ const getBranchScheduleMasters = async (client, gymLocationId) => {
     `SELECT trainer.id, trainer.name
      FROM gym_location_trainers mapping
      JOIN schedule_trainers trainer ON trainer.id = mapping.trainer_id
-     WHERE mapping.gym_location_id = $1 AND trainer.archived_at IS NULL
+     WHERE mapping.gym_location_id = $1
+       AND mapping.is_available = TRUE
+       AND trainer.is_active = TRUE
+       AND trainer.archived_at IS NULL
      ORDER BY trainer.name`,
     [gymLocationId],
+  );
+  const venue = await client.query(
+    `SELECT id, name
+     FROM schedule_locations
+     WHERE name = $1 AND archived_at IS NULL
+     ORDER BY id LIMIT 1`,
+    [venueName],
   );
   if (!classes.rowCount || !packages.rowCount) {
     throw new Error(
@@ -316,6 +366,7 @@ const getBranchScheduleMasters = async (client, gymLocationId) => {
     classes: classes.rows,
     packages: packages.rows,
     trainers: trainers.rows,
+    venue: venue.rows[0] || null,
   };
 };
 
@@ -383,17 +434,18 @@ const findOrCreateSchedule = async (client, adminId, schedule) => {
            type = $4
            AND class_id IS NOT DISTINCT FROM $5::uuid
            AND package_id IS NOT DISTINCT FROM $6::uuid
+           AND customer_id IS NOT DISTINCT FROM $9::uuid
          )
-         OR title = $1
-         OR title = $2
+         OR (title = $1 AND customer_id IS NOT DISTINCT FROM $9::uuid)
+         OR (title = $2 AND customer_id IS NOT DISTINCT FROM $9::uuid)
        )
      ORDER BY CASE
-       WHEN title = $2 THEN 0
+       WHEN title = $2 AND customer_id IS NOT DISTINCT FROM $9::uuid THEN 0
        WHEN type = $4
          AND class_id IS NOT DISTINCT FROM $5::uuid
          AND package_id IS NOT DISTINCT FROM $6::uuid
        THEN 1
-       WHEN title = $1 THEN 2
+       WHEN title = $1 AND customer_id IS NOT DISTINCT FROM $9::uuid THEN 2
        ELSE 3
      END, created_at, id
      LIMIT 1
@@ -407,6 +459,7 @@ const findOrCreateSchedule = async (client, adminId, schedule) => {
       schedule.packageId || null,
       schedule.gymLocationId,
       schedule.startsAt,
+      schedule.customerId || null,
     ],
   );
   if (existing.rowCount) {
@@ -902,15 +955,21 @@ const seedDemoData = async () => {
     const staffForLocation = (gymLocationId) => users.find(
       (user) => user.role === 'staff' && user.gymLocationId === gymLocationId,
     )?.id || null;
-    const scheduleMasters = await ensureScheduleMasters(client);
+    await ensureScheduleMasters(client);
     const scheduleMastersByLocation = new Map();
     const requiredGroupClassCategories = historicalScheduleOffsets.length + 2;
     for (const location of gymLocations) {
-      const branchMasters = await getBranchScheduleMasters(client, location.id);
+      const branchMasters = await getBranchScheduleMasters(
+        client,
+        location.id,
+        location.name,
+      );
       branchMasters.groupClassPackages = branchMasters.packages.filter(
         (item) => item.usage_type === 'group_class',
       );
       if (
+        !branchMasters.venue
+        ||
         !branchMasters.groupClassPackages.length
         || !branchMasters.packages.some(
           (item) => item.name === 'Personal Training 8 sesi Junior Coach',
@@ -1036,27 +1095,135 @@ const seedDemoData = async () => {
       });
       const membershipResult = await client.query(
         `SELECT membership_package.usage_type,
+           COALESCE(membership.session_quota, membership_package.session_quota)
+             AS session_quota,
+           membership.membership_class_id,
+             membership.trainer_id AS membership_trainer_id,
+           membership.membership_start,
+           membership.membership_end,
            (
              membership_package.id IS NOT NULL
              AND customer.status = 'active'
              AND (
-               customer.membership_start IS NULL
-               OR customer.membership_start <= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+               membership.membership_start IS NULL
+               OR membership.membership_start
+                 <= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
              )
-             AND customer.membership_end >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+             AND membership.membership_end
+               >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+             AND membership.status = 'active'
            ) AS membership_current
          FROM customers customer
+         JOIN customer_memberships membership
+           ON membership.customer_id = customer.id
+           AND membership.gym_location_id = $2
          LEFT JOIN schedule_packages membership_package
-           ON membership_package.id = customer.membership_package_id
+           ON membership_package.id = membership.membership_package_id
          WHERE customer.id = $1`,
+        [customer.rows[0].id, location.id],
+      );
+      const membership = membershipResult.rows[0];
+      const existingScheduleResult = await client.query(
+        `SELECT DISTINCT schedule.id,
+           schedule.starts_at AS "startsAt",
+           schedule.ends_at AS "endsAt",
+           schedule.gym_location_id AS "gymLocationId",
+           schedule.type,
+           schedule.class_id AS "classId"
+         FROM schedules schedule
+         WHERE schedule.status = 'scheduled'
+           AND schedule.deleted_at IS NULL
+           AND schedule.ends_at > NOW()
+           AND (
+             schedule.customer_id = $1
+             OR EXISTS (
+               SELECT 1
+               FROM schedule_members schedule_member
+               WHERE schedule_member.schedule_id = schedule.id
+                 AND schedule_member.customer_id = $1
+                 AND schedule_member.removed_at IS NULL
+             )
+           )
+         ORDER BY schedule.starts_at`,
         [customer.rows[0].id],
       );
+      const nonDemoAttendanceResult = await client.query(
+        `SELECT COUNT(DISTINCT attendance.id)::int AS count
+         FROM attendances attendance
+         JOIN schedules schedule ON schedule.id = attendance.schedule_id
+         WHERE attendance.customer_id = $1
+           AND attendance.status IN ('present', 'late')
+           AND schedule.gym_location_id = $2
+           AND COALESCE(schedule.description, '') NOT LIKE '[DEMO-SEED]%'
+           AND (
+             (
+               $5 = 'group_class'
+               AND schedule.type = 'group_class'
+               AND ($6::uuid IS NULL OR schedule.class_id = $6)
+             )
+             OR (
+               $5 = 'personal_training'
+               AND schedule.type = 'personal_training'
+             )
+           )
+           AND (
+             $3::date IS NULL
+             OR (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date >= $3
+           )
+           AND (schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date <= $4`,
+        [
+          customer.rows[0].id,
+          location.id,
+          membership.membership_start,
+          membership.membership_end,
+          membership.usage_type,
+          membership.membership_class_id,
+        ],
+      );
+      const sessionQuota = membership.session_quota === null
+        ? null
+        : Number(membership.session_quota);
+      const completedSessions = nonDemoAttendanceResult.rows[0].count;
+      const existingUpcomingSchedules = existingScheduleResult.rows;
+      const existingEligibleBookings = existingUpcomingSchedules.filter(
+        (schedule) => (
+          schedule.gymLocationId === location.id
+          && schedule.type === membership.usage_type
+          && (
+            membership.usage_type !== 'group_class'
+            || membership.membership_class_id === null
+            || schedule.classId === membership.membership_class_id
+          )
+        ),
+      );
+      const desiredUpcomingCount = ['group_class', 'personal_training']
+        .includes(membership.usage_type)
+        ? Math.min(2, sessionQuota === null
+          ? 2
+          : Math.max(0, sessionQuota - completedSessions))
+        : 0;
+      const historyAttendanceLimit = sessionQuota === null
+        ? Number.POSITIVE_INFINITY
+        : Math.max(
+          0,
+          sessionQuota
+            - completedSessions
+            - Math.max(desiredUpcomingCount, existingEligibleBookings.length),
+        );
       members.push({
         ...member,
         id: customer.rows[0].id,
         membership_package_id: customer.rows[0].membership_package_id,
-        membership_package_type: membershipResult.rows[0].usage_type,
-        membership_current: membershipResult.rows[0].membership_current,
+        membership_package_type: membership.usage_type,
+        membership_class_id: membership.membership_class_id,
+        membership_trainer_id: membership.membership_trainer_id,
+        session_quota: sessionQuota,
+        completedSessions,
+        historyAttendanceLimit,
+        desiredUpcomingCount,
+        upcomingSchedules: existingUpcomingSchedules,
+        currentUpcomingBookings: existingEligibleBookings,
+        membership_current: membership.membership_current,
         gymLocationId: location.id,
         gymLocationName: location.name,
         staffId,
@@ -1066,17 +1233,10 @@ const seedDemoData = async () => {
       });
     }
 
-    const { venues } = scheduleMasters;
-    if (!venues.length) {
-      throw new Error(
-        'Schedule demo data requires existing venue master data.',
-      );
-    }
-
     const historicalSchedules = [];
     const demoScheduleIds = [];
     for (const gymLocation of gymLocations) {
-      const { trainers, groupClassCategories } = scheduleMastersByLocation.get(
+      const { trainers, groupClassCategories, venue } = scheduleMastersByLocation.get(
         gymLocation.id,
       );
       for (let index = 0; index < historicalScheduleOffsets.length; index += 1) {
@@ -1084,11 +1244,10 @@ const seedDemoData = async () => {
         const startsAt = timestampDaysAgo(offset, 18);
         const category = groupClassCategories[index];
         const trainer = trainers.length ? trainers[index % trainers.length] : null;
-        const venue = venues[index % venues.length];
         const scheduleId = await findOrCreateSchedule(client, adminId, {
           title: category.className,
           legacyTitle: historicalLegacyScheduleTitles[index],
-          description: `[DEMO-SEED] Group class at venue ${venue.name}.`,
+          description: `Group class at ${venue.name}.`,
           type: 'group_class',
           customerId: null,
           classId: category.classId,
@@ -1108,6 +1267,7 @@ const seedDemoData = async () => {
           offset,
           index,
           startsAt,
+          classId: category.classId,
           gymLocationId: gymLocation.id,
         });
         demoScheduleIds.push(scheduleId);
@@ -1125,8 +1285,15 @@ const seedDemoData = async () => {
         .sort((a, b) => a - b)
         .slice(0, member.recentVisits);
 
+      let demoAttendanceCount = 0;
       for (const schedule of historicalSchedules) {
-        if (schedule.gymLocationId !== member.gymLocationId) continue;
+        if (
+          schedule.gymLocationId !== member.gymLocationId
+          || (
+            member.membership_class_id
+            && schedule.classId !== member.membership_class_id
+          )
+        ) continue;
         const membershipAge = member.newMember ? 3 : 180;
         if (schedule.offset > membershipAge) continue;
         await addScheduleMember(client, schedule.id, member.id);
@@ -1140,6 +1307,13 @@ const seedDemoData = async () => {
             if (isLastVisit || periodicVisit) attendanceStatus = 'present';
           } else if (recentOffsets.includes(schedule.offset)) {
             attendanceStatus = schedule.index % 4 === 0 ? 'late' : 'present';
+          }
+        }
+        if (['present', 'late'].includes(attendanceStatus)) {
+          if (demoAttendanceCount >= member.historyAttendanceLimit) {
+            attendanceStatus = 'absent';
+          } else {
+            demoAttendanceCount += 1;
           }
         }
         const checkedInAt = ['present', 'late'].includes(attendanceStatus)
@@ -1157,7 +1331,7 @@ const seedDemoData = async () => {
 
     const upcomingGroupSchedules = [];
     for (const [locationIndex, gymLocation] of gymLocations.entries()) {
-      const { trainers, groupClassCategories } = scheduleMastersByLocation.get(
+      const { trainers, groupClassCategories, venue } = scheduleMastersByLocation.get(
         gymLocation.id,
       );
       const upcomingGroupOneStart = timestampDaysAhead(2, 9);
@@ -1165,11 +1339,11 @@ const seedDemoData = async () => {
       const upcomingGroupOneTrainer = trainers.length
         ? trainers[(locationIndex + 1) % trainers.length]
         : null;
-      const upcomingGroupOneVenue = venues[locationIndex % venues.length];
+      const upcomingGroupOneVenue = venue;
       const upcomingGroupOneId = await findOrCreateSchedule(client, adminId, {
         title: upcomingGroupOneCategory.className,
         legacyTitle: 'Morning Mobility Flow',
-        description: `[DEMO-SEED] Guided mobility class at venue ${upcomingGroupOneVenue.name}.`,
+        description: `Guided mobility class at ${upcomingGroupOneVenue.name}.`,
         type: 'group_class',
         customerId: null,
         classId: upcomingGroupOneCategory.classId,
@@ -1191,11 +1365,11 @@ const seedDemoData = async () => {
       const upcomingGroupTwoTrainer = trainers.length
         ? trainers[(locationIndex + 2) % trainers.length]
         : null;
-      const upcomingGroupTwoVenue = venues[(locationIndex + 1) % venues.length];
+      const upcomingGroupTwoVenue = venue;
       const upcomingGroupTwoId = await findOrCreateSchedule(client, adminId, {
         title: upcomingGroupTwoCategory.className,
         legacyTitle: 'Evening Cardio Circuit',
-        description: `[DEMO-SEED] Instructor-led class at venue ${upcomingGroupTwoVenue.name}.`,
+        description: `Instructor-led class at ${upcomingGroupTwoVenue.name}.`,
         type: 'group_class',
         customerId: null,
         classId: upcomingGroupTwoCategory.classId,
@@ -1233,52 +1407,130 @@ const seedDemoData = async () => {
         && member.membership_current
       ));
       for (const member of upcomingMembers) {
-        await addScheduleMember(client, upcomingGroupOneId, member.id);
-        if (member.memberNumber % 2 === 0) {
-          await addScheduleMember(client, upcomingGroupTwoId, member.id);
+        const candidates = [
+          {
+            id: upcomingGroupOneId,
+            startsAt: upcomingGroupOneStart,
+            endsAt: new Date(upcomingGroupOneStart.getTime() + 60 * 60 * 1000),
+            classId: upcomingGroupOneCategory.classId,
+          },
+          {
+            id: upcomingGroupTwoId,
+            startsAt: upcomingGroupTwoStart,
+            endsAt: new Date(upcomingGroupTwoStart.getTime() + 60 * 60 * 1000),
+            classId: upcomingGroupTwoCategory.classId,
+          },
+        ];
+        const targetCount = Math.min(
+          2,
+          member.session_quota === null
+            ? 2
+            : Math.max(0, member.session_quota - member.completedSessions),
+        );
+        let upcomingCount = member.currentUpcomingBookings.length;
+        for (const candidate of candidates) {
+          if (
+            member.membership_class_id
+            && candidate.classId !== member.membership_class_id
+          ) continue;
+          const alreadyBooked = member.currentUpcomingBookings.some(
+            (schedule) => schedule.id === candidate.id,
+          );
+          if (!alreadyBooked && upcomingCount >= targetCount) continue;
+          const overlapsAnotherSchedule = member.upcomingSchedules.some(
+            (schedule) => schedule.id !== candidate.id
+              && new Date(candidate.startsAt) < new Date(schedule.endsAt)
+              && new Date(candidate.endsAt) > new Date(schedule.startsAt),
+          );
+          if (overlapsAnotherSchedule) continue;
+          await addScheduleMember(client, candidate.id, member.id);
+          if (!alreadyBooked) {
+            member.upcomingSchedules.push(candidate);
+            member.currentUpcomingBookings.push(candidate);
+            upcomingCount += 1;
+          }
         }
       }
     }
 
-    const personalTrainingMember = members.find(
-      (member) => member.membership_package_type === 'personal_training'
-        && member.membership_current,
-    );
-    let personalTrainingId = null;
-    let personalTrainingStart = null;
-    if (personalTrainingMember) {
+    const personalTrainingSchedules = [];
+    const personalTrainingSlots = [
+      { daysAhead: 3, hour: 11 },
+      { daysAhead: 5, hour: 13 },
+    ];
+    for (const member of members.filter((candidate) => (
+      candidate.membership_package_type === 'personal_training'
+      && candidate.membership_current
+    ))) {
       const personalTrainingMasters = scheduleMastersByLocation.get(
-        personalTrainingMember.gymLocationId,
+        member.gymLocationId,
       );
       const personalTrainingPackage = personalTrainingMasters.packages.find(
-        (item) => item.name === 'Personal Training 8 sesi Junior Coach',
+        (item) => item.id === member.membership_package_id,
       );
-      personalTrainingStart = timestampDaysAhead(3, 11);
-      const personalTrainingTrainer = personalTrainingMasters.trainers.length
-        ? personalTrainingMasters.trainers[
-          3 % personalTrainingMasters.trainers.length
-        ]
-        : null;
-      const personalTrainingVenue = venues[2 % venues.length];
-      personalTrainingId = await findOrCreateSchedule(client, adminId, {
-        title: personalTrainingPackage.name,
-        legacyTitle: 'Personal Training Session',
-        description: `[DEMO-SEED] One-on-one session at venue ${personalTrainingVenue.name}.`,
-        type: 'personal_training',
-        customerId: personalTrainingMember.id,
-        classId: null,
-        packageId: personalTrainingPackage.id,
-        trainerId: personalTrainingTrainer?.id || null,
-        trainerName: personalTrainingTrainer?.name || null,
-        locationId: personalTrainingVenue.id,
-        location: personalTrainingVenue.name,
-        gymLocationId: personalTrainingMember.gymLocationId,
-        startsAt: personalTrainingStart,
-        endsAt: new Date(personalTrainingStart.getTime() + 60 * 60 * 1000),
-        status: 'scheduled',
-        reminder2hEnabled: true,
-      });
-      demoScheduleIds.push(personalTrainingId);
+      if (!personalTrainingPackage) {
+        throw new Error(`Active PT package is not mapped for ${member.name}.`);
+      }
+      const trainer = personalTrainingMasters.trainers.find(
+        (item) => item.id === member.membership_trainer_id,
+      ) || personalTrainingMasters.trainers[0] || null;
+      const targetCount = Math.min(
+        personalTrainingSlots.length,
+        member.session_quota === null
+          ? personalTrainingSlots.length
+          : Math.max(0, member.session_quota - member.completedSessions),
+      );
+      let upcomingCount = member.currentUpcomingBookings.length;
+      for (const [index, slot] of personalTrainingSlots.entries()) {
+        const startsAt = timestampDaysAhead(slot.daysAhead, slot.hour);
+        const endsAt = new Date(startsAt.getTime() + 60 * 60 * 1000);
+        if (upcomingCount >= targetCount) break;
+        const overlapsExisting = member.upcomingSchedules.some(
+          (schedule) => startsAt < new Date(schedule.endsAt)
+            && endsAt > new Date(schedule.startsAt),
+        );
+        if (overlapsExisting) continue;
+        const personalTrainingId = await findOrCreateSchedule(client, adminId, {
+          title: personalTrainingPackage.name,
+          legacyTitle: `Personal Training Session - ${member.memberNumber}`,
+          description: `One-on-one session for member ${member.memberNumber}.`,
+          type: 'personal_training',
+          customerId: member.id,
+          classId: null,
+          packageId: personalTrainingPackage.id,
+          trainerId: trainer?.id || null,
+          trainerName: trainer?.name || null,
+          locationId: personalTrainingMasters.venue.id,
+          location: personalTrainingMasters.venue.name,
+          gymLocationId: member.gymLocationId,
+          startsAt,
+          endsAt,
+          status: 'scheduled',
+          reminder2hEnabled: index === 0,
+        });
+        await addScheduleMember(client, personalTrainingId, member.id);
+        member.upcomingSchedules.push({
+          id: personalTrainingId,
+          startsAt,
+          endsAt,
+        });
+        member.currentUpcomingBookings.push({
+          id: personalTrainingId,
+          startsAt,
+          endsAt,
+        });
+        upcomingCount += 1;
+        demoScheduleIds.push(personalTrainingId);
+        const scheduleReminder = {
+          member,
+          scheduleId: personalTrainingId,
+          gymLocationId: member.gymLocationId,
+          startsAt,
+          leadMinutes: 120,
+          code: `personal-training-${index + 1}-${member.memberNumber}`,
+        };
+        personalTrainingSchedules.push(scheduleReminder);
+      }
     }
 
     const createdReminders = [];
@@ -1338,21 +1590,13 @@ const seedDemoData = async () => {
     for (const schedule of upcomingGroupSchedules) {
       const member = members.find((candidate) => (
         candidate.gymLocationId === schedule.gymLocationId
-        && candidate.membership_package_type === 'group_class'
-        && candidate.membership_current
+        && candidate.upcomingSchedules.some(
+          (upcomingSchedule) => upcomingSchedule.id === schedule.id,
+        )
       ));
       if (member) scheduleReminders.push({ ...schedule, member });
     }
-    if (personalTrainingMember && personalTrainingId) {
-      scheduleReminders.push({
-        member: personalTrainingMember,
-        scheduleId: personalTrainingId,
-        gymLocationId: personalTrainingMember.gymLocationId,
-        startsAt: personalTrainingStart,
-        leadMinutes: 120,
-        code: 'personal-training-2h',
-      });
-    }
+    scheduleReminders.push(...personalTrainingSchedules);
     for (const item of scheduleReminders) {
       const reminderId = await addReminder(client, {
         customerId: item.member.id,
@@ -1426,6 +1670,47 @@ const seedDemoData = async () => {
           user.gymLocationId,
         ],
       );
+    }
+
+    const legacyScheduleDescriptions = await client.query(
+      `UPDATE schedules schedule
+       SET description = CASE
+         WHEN schedule.type = 'group_class' THEN CONCAT(
+           COALESCE(
+             (SELECT class.name
+              FROM schedule_classes class
+              WHERE class.id = schedule.class_id),
+             NULLIF(schedule.title, ''),
+             'Group fitness'
+           ),
+           ' session at ',
+           COALESCE(NULLIF(schedule.location, ''), 'the gym'),
+           '.'
+         )
+         WHEN schedule.type = 'personal_training' THEN CONCAT(
+           'Personal training session at ',
+           COALESCE(NULLIF(schedule.location, ''), 'the gym'),
+           '.'
+         )
+         ELSE TRIM(
+           LEADING ' '
+           FROM SUBSTRING(
+             schedule.description
+             FROM CHAR_LENGTH('[DEMO-SEED]') + 1
+           )
+         )
+       END,
+       updated_at = NOW()
+       WHERE schedule.source_type = 'fixture'
+         AND schedule.description LIKE '[DEMO-SEED]%'`,
+    );
+    const remainingLegacyScheduleDescriptions = await client.query(
+      `SELECT COUNT(*)::int AS count
+       FROM schedules
+       WHERE description LIKE '[DEMO-SEED]%'`,
+    );
+    if (Number(remainingLegacyScheduleDescriptions.rows[0].count) !== 0) {
+      throw new Error('Legacy demo prefixes remain in schedule descriptions.');
     }
 
     const verification = await client.query(
@@ -1705,6 +1990,7 @@ const seedDemoData = async () => {
       message: 'Demo data committed and verified in the explicitly confirmed primary database.',
       serverAddress: databaseInfo.server_address,
       serverPort: databaseInfo.server_port,
+      legacyScheduleDescriptionsCleaned: legacyScheduleDescriptions.rowCount,
       ...verification.rows[0],
       priorityDistribution: priorityResult.rows,
       branchSummary: branchSummary.rows,

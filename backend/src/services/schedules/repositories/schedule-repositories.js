@@ -1,5 +1,6 @@
 import pool from '../../../config/database.js';
 import ReminderSchedulerService from '../../reminders/services/reminder-scheduler-service.js';
+import { evaluateMemberScheduleLimits } from '../policies/schedule-membership-policy.js';
 
 const selectSchedule = `
   SELECT schedule.id,
@@ -167,6 +168,209 @@ const validateMemberships = async (
   return result.rows[0].count === ids.length;
 };
 
+const lockCustomers = async (client, ids) => {
+  const customerIds = [...new Set(ids)].sort();
+  if (!customerIds.length) return customerIds;
+  await client.query(
+    `SELECT id
+     FROM customers
+     WHERE id = ANY($1::uuid[])
+     ORDER BY id
+     FOR UPDATE`,
+    [customerIds],
+  );
+  await client.query(
+    `SELECT id
+     FROM customer_memberships
+     WHERE customer_id = ANY($1::uuid[]) AND status = 'active'
+     ORDER BY customer_id, id
+     FOR UPDATE`,
+    [customerIds],
+  );
+  return customerIds;
+};
+
+const getMemberScheduleStates = async (
+  client,
+  ids,
+  type,
+  classId,
+  packageId,
+  locationId,
+  excludedScheduleId,
+) => {
+  if (!ids.length) return new Map();
+  const result = await client.query(
+    `WITH eligible_memberships AS (
+       SELECT DISTINCT ON (membership.customer_id)
+         membership.customer_id,
+         membership.gym_location_id,
+         membership.membership_class_id,
+         membership.membership_start,
+         membership.membership_end,
+         package.usage_type,
+         COALESCE(membership.session_quota, package.session_quota)
+           AS session_quota
+       FROM customer_memberships membership
+       JOIN schedule_packages package
+         ON package.id = membership.membership_package_id
+       WHERE membership.customer_id = ANY($1::uuid[])
+         AND membership.gym_location_id = $5
+         AND membership.status = 'active'
+         AND (
+           membership.membership_start IS NULL
+           OR membership.membership_start
+             <= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+         )
+         AND membership.membership_end
+           >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+         AND (
+           (
+             $2 = 'group_class'
+             AND package.usage_type = 'group_class'
+             AND (
+               (
+                 $3::uuid IS NOT NULL
+                 AND (
+                   membership.membership_class_id = $3
+                   OR membership.membership_class_id IS NULL
+                 )
+               )
+               OR (
+                 $3::uuid IS NULL
+                 AND membership.membership_class_id IS NULL
+                 AND membership.membership_package_id = $4
+               )
+             )
+           )
+           OR (
+             $2 = 'personal_training'
+             AND package.usage_type = 'personal_training'
+             AND ($4::uuid IS NULL OR membership.membership_package_id = $4)
+           )
+         )
+       ORDER BY membership.customer_id,
+         membership.membership_end DESC,
+         membership.created_at DESC,
+         membership.id DESC
+     )
+     SELECT membership.customer_id AS "customerId",
+       membership.session_quota AS "sessionQuota",
+       membership.membership_class_id AS "membershipClassId",
+       COALESCE((
+         SELECT COUNT(DISTINCT attendance.id)::int
+         FROM attendances attendance
+         JOIN schedules attended_schedule
+           ON attended_schedule.id = attendance.schedule_id
+         WHERE attendance.customer_id = membership.customer_id
+           AND attendance.status IN ('present', 'late')
+           AND attended_schedule.gym_location_id = membership.gym_location_id
+           AND (
+             membership.membership_start IS NULL
+             OR membership.membership_start
+               <= (attended_schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
+           )
+           AND membership.membership_end
+             >= (attended_schedule.starts_at AT TIME ZONE 'Asia/Jakarta')::date
+           AND (
+             (
+               attended_schedule.type = 'group_class'
+               AND membership.usage_type = 'group_class'
+               AND (
+                 membership.membership_class_id IS NULL
+                 OR membership.membership_class_id = attended_schedule.class_id
+               )
+             )
+             OR (
+               attended_schedule.type = 'personal_training'
+               AND membership.usage_type = 'personal_training'
+             )
+           )
+       ), 0) AS "completedSessions",
+       schedule.id AS "scheduleId",
+       schedule.starts_at AS "startsAt",
+       schedule.ends_at AS "endsAt",
+       schedule.gym_location_id AS "scheduleLocationId",
+       schedule.type AS "scheduleType",
+       schedule.class_id AS "scheduleClassId"
+     FROM eligible_memberships membership
+     LEFT JOIN schedules schedule
+       ON schedule.status = 'scheduled'
+       AND schedule.deleted_at IS NULL
+       AND schedule.ends_at > NOW()
+       AND ($6::uuid IS NULL OR schedule.id <> $6)
+       AND (
+         schedule.customer_id = membership.customer_id
+         OR EXISTS (
+           SELECT 1
+           FROM schedule_members schedule_member
+           WHERE schedule_member.schedule_id = schedule.id
+             AND schedule_member.customer_id = membership.customer_id
+             AND schedule_member.removed_at IS NULL
+         )
+       )
+     ORDER BY membership.customer_id, schedule.starts_at`,
+    [ids, type, classId || null, packageId || null, locationId, excludedScheduleId || null],
+  );
+  const states = new Map(ids.map((id) => [id, {
+    sessionQuota: null,
+    completedSessions: 0,
+    scheduledSessions: [],
+  }]));
+  const resolvedCustomers = new Set();
+  for (const row of result.rows) {
+    const state = states.get(row.customerId);
+    resolvedCustomers.add(row.customerId);
+    state.sessionQuota = row.sessionQuota;
+    state.completedSessions = row.completedSessions;
+    if (row.scheduleId) {
+      state.scheduledSessions.push({
+        id: row.scheduleId,
+        startsAt: row.startsAt,
+        endsAt: row.endsAt,
+        countsTowardQuota: row.scheduleLocationId === locationId
+          && row.scheduleType === type
+          && (
+            type !== 'group_class'
+            || row.membershipClassId == null
+            || row.scheduleClassId === row.membershipClassId
+          ),
+      });
+    }
+  }
+  if (resolvedCustomers.size !== states.size) {
+    throw new Error('Unable to evaluate schedule limits for every validated member.');
+  }
+  return states;
+};
+
+const validateMemberScheduleLimits = async (
+  client,
+  ids,
+  data,
+  locationId,
+  excludedScheduleId = null,
+) => {
+  const states = await getMemberScheduleStates(
+    client,
+    ids,
+    data.type,
+    data.class_id,
+    data.package_id,
+    locationId,
+    excludedScheduleId,
+  );
+  for (const state of states.values()) {
+    const result = evaluateMemberScheduleLimits({
+      startsAt: data.starts_at,
+      endsAt: data.ends_at,
+      ...state,
+    });
+    if (result.timeConflict || result.quotaExceeded) return result;
+  }
+  return { timeConflict: false, quotaExceeded: false };
+};
+
 const addMembers = async (client, scheduleId, ids) => {
   for (const customerId of ids) {
     await client.query(
@@ -290,6 +494,7 @@ const create = async (data, createdBy, locationId) => {
   try {
     await client.query('BEGIN');
     const participantIds = getParticipantIds(data);
+    await lockCustomers(client, participantIds);
     if (!(await validateCustomers(client, participantIds, locationId))) {
       await client.query('ROLLBACK');
       return { invalidCustomer: true };
@@ -317,6 +522,16 @@ const create = async (data, createdBy, locationId) => {
     if (!validateScheduleCategories(data.type, masterRecords)) {
       await client.query('ROLLBACK');
       return { invalidCategory: true };
+    }
+    const scheduleLimitResult = await validateMemberScheduleLimits(
+      client,
+      participantIds,
+      data,
+      locationId,
+    );
+    if (scheduleLimitResult.timeConflict || scheduleLimitResult.quotaExceeded) {
+      await client.query('ROLLBACK');
+      return scheduleLimitResult;
     }
 
     const title = masterRecords.classCategory?.name
@@ -393,6 +608,23 @@ const update = async (id, data, locationId) => {
     }
 
     const existing = existingResult.rows[0];
+    const existingParticipantsResult = await client.query(
+      `SELECT customer_id AS "customerId"
+       FROM schedule_members
+       WHERE schedule_id = $1 AND removed_at IS NULL
+       UNION
+       SELECT customer_id AS "customerId"
+       FROM schedules
+       WHERE id = $1 AND customer_id IS NOT NULL`,
+      [id],
+    );
+    const currentParticipantIds = existingParticipantsResult.rows
+      .map(({ customerId }) => customerId);
+    const participantsProvided = Object.hasOwn(data, 'member_ids')
+      || Object.hasOwn(data, 'customer_id');
+    const participantIds = participantsProvided
+      ? [...new Set(getParticipantIds(data))]
+      : currentParticipantIds;
     const masterData = {
       ...data,
       class_id: Object.hasOwn(data, 'class_id') ? data.class_id : existing.classId,
@@ -400,7 +632,7 @@ const update = async (id, data, locationId) => {
       trainer_id: Object.hasOwn(data, 'trainer_id') ? data.trainer_id : existing.trainerId,
       location_id: Object.hasOwn(data, 'location_id') ? data.location_id : existing.locationId,
     };
-    const participantIds = getParticipantIds(data);
+    await lockCustomers(client, [...currentParticipantIds, ...participantIds]);
     if (!(await validateCustomers(client, participantIds, locationId))) {
       await client.query('ROLLBACK');
       return { invalidCustomer: true };
@@ -429,6 +661,23 @@ const update = async (id, data, locationId) => {
     ))) {
       await client.query('ROLLBACK');
       return { invalidMembership: true };
+    }
+    if (existing.status === 'scheduled') {
+      const scheduleLimitResult = await validateMemberScheduleLimits(
+        client,
+        participantIds,
+        {
+          ...data,
+          class_id: masterData.class_id,
+          package_id: masterData.package_id,
+        },
+        locationId,
+        id,
+      );
+      if (scheduleLimitResult.timeConflict || scheduleLimitResult.quotaExceeded) {
+        await client.query('ROLLBACK');
+        return scheduleLimitResult;
+      }
     }
 
     const scheduleType = data.type;

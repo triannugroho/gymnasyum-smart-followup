@@ -57,6 +57,20 @@ const createSchedule = async (req, res, next) => {
         400,
       );
     }
+    if (result.timeConflict) {
+      return response.error(
+        res,
+        'A member already has a schedule that overlaps this time',
+        409,
+      );
+    }
+    if (result.quotaExceeded) {
+      return response.error(
+        res,
+        'A member has no remaining sessions for another upcoming booking',
+        409,
+      );
+    }
     return response.success(
       res,
       'Schedule created successfully',
@@ -94,6 +108,20 @@ const updateSchedule = async (req, res, next) => {
         res,
         'Every schedule member must have a verified, current membership that matches this activity and class',
         400,
+      );
+    }
+    if (result.timeConflict) {
+      return response.error(
+        res,
+        'A member already has a schedule that overlaps this time',
+        409,
+      );
+    }
+    if (result.quotaExceeded) {
+      return response.error(
+        res,
+        'A member has no remaining sessions for another upcoming booking',
+        409,
       );
     }
     if (result.attendanceConflict) {

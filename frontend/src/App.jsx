@@ -52,11 +52,7 @@ import {
 const getSpvLocationStorageKey = (userId) =>
   `gymnasyum_spv_active_location_${userId}`;
 
-const getSpvLocationDisplayName = (location) => (
-  location.name === 'Gymnasyum Galaxy'
-    ? 'Gymnasium Galaxy'
-    : location.name
-);
+const getSpvLocationDisplayName = (location) => location.name;
 
 const updatePageUrl = (
   page,
